@@ -881,7 +881,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
    ============================================================ */
 // 画面下部に表示するバージョン。内容を変えたらここを更新する。
 // 公開ページはブラウザにキャッシュされるため、表示中の版を見分けるための目印。
-const APP_VERSION = '2026-09-01.214';
+const APP_VERSION = '2026-09-01.216';
 
 /* ============================================================
    プロテインの製品情報。**製品を変えるときはこのブロックだけ直す。**
@@ -966,9 +966,32 @@ const perSpoon  = key => (PROTEIN.per[key] || 0) / PER_SERVE;
 //           日本食品標準成分表の脂肪酸比率を当てて算出した目安。
 const FOODS = [
   // --- 牛丼チェーン（1食＝1単位。朝食メニューは朝食、夕食メニューは夕食の枠にだけ配分する） ---
+  /* すき家 まぜのっけ朝食。**公表値はサイズごとに出ている**（v.215で利用者から提供）：
+       ミニ 393kcal／P14.9／脂質8.1／炭水化物65.5
+       並盛 531kcal／P17.2／脂質8.6／炭水化物96.7   ← 型はこちら。300円
+       大盛 652kcal／P19.2／脂質9.0／炭水化物124.1  ← 350円
+     **食塩はどのサイズも2.4g**（増えるのはご飯だけなので当然）。
+     v.214まで 並盛を P17.1・炭水化物96.4 として持っていたので、公表値に合わせた。
+     **ミニは入れていない**（利用者が参考として挙げただけ）。
+
+     **2食にする案は見送った**（v.215で実測）。食塩がサイズに関係なく塞ぐ —
+     まぜのっけ2食4.8g＋サバ缶1.7＋ドレッシング0.8＋トマトジュース0.12＝7.4gで、
+     筋トレ日の粉の最低2杯（0.64g）を足すと**8.1g**。線（7.5g未満）を越える。
+     ドレッシングを外せば7.3gで成立するが、飽和脂肪酸が15.0g＝線ちょうどに張り付き、
+     エネルギー不足が −208 → −625kcal に広がる。詳しくは README。 */
   {id:'sk_mazenokke', shop:'すき家',  name:'まぜのっけ朝食',       short:'まぜのっけ朝食',
-   weekName:'すき家<br>まぜのっけ朝食', note:'1食 約17.1g（卵1個ぶん）',
-   price:300, p:17.1, unit:'食', sat:2.8, salt:2.4, carbG:96.4, fiber:8.5, kcal:531, fat:8.6, slots:['b'], lock:true, slot:'b', fixedMenu:true, carb:true, eggs:1},
+   weekName:'すき家<br>まぜのっけ朝食', note:'1食 約17.2g（並盛・卵1個ぶん）',
+   price:300, p:17.2, unit:'食', sat:2.8, salt:2.4, carbG:96.7, fiber:8.5, kcal:531, fat:8.6, slots:['b'], lock:true, slot:'b', slot2:'l', fixedMenu:true, carb:true, eggs:1},
+  /* 大盛。**並盛との差はご飯だけ**なので、公表値に無い2項目はそこから出した。
+     差は +121kcal／+2.0g P／+27.4g 炭水化物／+0.4g 脂質。
+     121kcal ÷ 1.56kcal/g ＝ **ご飯 約78g** ぶん（炭水化物も +28.8g で計算が合う）。
+     **飽和脂肪酸 2.9g**＝2.8＋78g×0.10/100（成分表「めし・精白米」）、
+     **食物繊維 9.7g**＝8.5＋78g×1.5/100。どちらも推定値。
+     `GRAM` 628g＝550＋78。微量栄養素も並盛＋ご飯78gぶんで出した（推定）。 */
+  {id:'sk_mazenokke_oo', shop:'すき家', name:'まぜのっけ朝食（大盛）', short:'まぜのっけ大盛',
+   weekName:'すき家<br>まぜのっけ朝食（大盛）', note:'1食 約19.2g（大盛・卵1個ぶん）',
+   ruleNote:'1週間の型は並盛です<br>（大盛にした日は並盛を0にして、こちらに1を入れてください）<br>飽和脂肪酸・食物繊維・微量栄養素は推定値',
+   price:350, p:19.2, unit:'食', sat:2.9, salt:2.4, carbG:124.1, fiber:9.7, kcal:652, fat:9.0, slots:['b'], lock:true, slot:'b', slot2:'l', fixedMenu:true, carb:true, eggs:1},
   {id:'sk_gyudon',    shop:'すき家',  name:'牛丼（並）',           short:'牛丼',         weekName:'すき家<br>牛丼',   note:'1食 約21.7g',
    ruleNote:'1週間の型からは外しています<br>（食べる日は手で1を入れてください）', price:430, p:21.7, unit:'食', sat:9.4, salt:2.4, carbG:99.8, fiber:4.3, kcal:695, fat:23.4, slots:['d'], lock:true, slot:'d', fixedMenu:true, carb:true},
   {id:'mt_gyuzara',   shop:'松屋',    name:'得朝牛皿定食',         short:'得朝牛皿定食',   weekName:'松屋<br>得朝牛皿定食', note:'1食 約13.5g',
@@ -1487,7 +1510,7 @@ const foodRow = f => `
    どの分類にも入っていない品目は「その他」に出す（品目を足して分類を忘れても消えない）。
    自由入力で足した品目は、いちばん下の「自由入力で足した品目」に入る。 */
 const FOOD_CATS = [
-  ['チェーン店の定食・丼物', ['sk_mazenokke', 'sk_gyudon', 'mt_gyuzara', 'mt_gyumeshi', 'mn_tamagodon',
+  ['チェーン店の定食・丼物', ['sk_mazenokke', 'sk_mazenokke_oo', 'sk_gyudon', 'mt_gyuzara', 'mt_gyumeshi', 'mn_tamagodon',
                            'ys_hamegg', 'ys_saba', 'ys_butadon', 'nk_oyako', 'katsuju']],
   ['チェーン店の単品・サイド', ['mt_rice', 'mt_miso', 'ys_rice']],
   ['主食・穀物類', ['rice', 'bread', 'cereal']],
@@ -3355,8 +3378,8 @@ function distributeFoods(st, mealTargets, planIds, trained){
         ms.forEach(sl => fixedP[sl] = 0);
         FOODS.forEach(x => {
           if(x.spread || !(st.foods[x.id] > 0)) return;
-          slotsOf(x, st).forEach(sl => { if(fixedP[sl] !== undefined && slotsOf(x, st).length === 1)
-            fixedP[sl] += st.foods[x.id] * x.p; });
+          // 単位ごとに数える（`slot2` の品目は1食目と2食目で枠が違う）
+          Object.keys(fixedP).forEach(sl => { fixedP[sl] += unitsInSlot(x, st, sl) * x.p; });
         });
         ms.forEach(sl => plan.push({sl, n:0}));
         for(let i = 0; i < q; i++){
@@ -3373,6 +3396,7 @@ function distributeFoods(st, mealTargets, planIds, trained){
       if(nextSpread) nextSpread.n--;
       const slot = nextSpread ? [nextSpread.sl]
                  : i < bq ? ['b']
+                 : (f.slot2 && i >= 1) ? [f.slot2]      // 2食目以降は slot2 の枠へ（v.216）
                  : slotsOf(f, st);
       const u = {key:f.id, short:f.short, unit:f.unit, g:f.p,
                  slots:mapSlots(slot), carb:f.carb, first:f.first, lock:f.lock,
@@ -3704,17 +3728,14 @@ function renderSchedule(st, ex, target, sv, plan, dayCovered, dayMet){
   const mealKeys = ['b', 'l', 'd'].filter(k => k !== st.skip);
   const nMeals  = mealKeys.length || 1;
   // その枠に自宅の食材を置けるか（置けない枠＝外食のメニューだけで決まる枠）
-  const homeOk = {b:homeBreakfastDay(st), l:true, d:homeDinnerDay(st)};
+  const homeOk = {b:homeBreakfastDay(st), l:homeMealDay('l', st), d:homeDinnerDay(st)};
   // 固定メニューだけで決まる枠の、実際のたんぱく質量
   /* `f.slot` だけを見ていると、**店の無料ご飯が数えられない**（`shopSlot` で
      その日の定食の枠に付くため、`slot` を持っていない）。木曜に無料ご飯が入ると
      朝食の目安が24gのまま実際は29.6gになった（v.156で踏んだ）。
      枠が1つに決まっている品目は `slotsOf` で引く。 */
-  const fixedG = k => FOODS.reduce((a, f) => {
-    if(!(st.foods[f.id] > 0) || !f.lock) return a;
-    const sl = slotsOf(f, st);
-    return a + (sl.length === 1 && sl[0] === k ? st.foods[f.id] * f.p : 0);
-  }, 0);
+  const fixedG = k => FOODS.reduce((a, f) =>
+    f.lock ? a + unitsInSlot(f, st, k) * f.p : a, 0);
   const fixedKeys = mealKeys.filter(k => !homeOk[k]);
   const freeKeys  = mealKeys.filter(k =>  homeOk[k]);
   let rest = byMeal, fixedT = {};
@@ -4368,9 +4389,32 @@ function clampLimits(){
 /* 自宅で食事をとる日か（その枠に外食メニューが入っていない日）。
    自宅の食材を「間食」に固定しているのは外食に持ち込めないからで、
    その食事を自宅で摂る日にはこの前提が当てはまらない。 */
+/* ------------------------------------------------------------
+   **`slot2` は「2食目以降を置く枠」**（v.216・利用者の指定）。
+   すき家の朝食メニューを朝5時と11時に2回食べる日のため、
+   まぜのっけ朝食は 1食目が朝食（`slot`）、2食目から昼食（`slot2`）に入る。
+
+   **枠を品目単位ではなく「単位ごと」に数える**のが肝。
+   `f.slot` だけを見ると2食目も朝食に積まれ、⑤に両方が05:00で並んでしまう。
+   逆に `slotsOf` が枠を2つ返すようにすると、
+   「枠が1つに決まっている品目」を前提にしている集計（`fixedG`・`fixedP`）が
+   **その品目を丸ごと数え落とす**（v.156 で無料ご飯を数え落としたのと同じ型）。
+   そこで `slotsOf` は触らず、**数える側に `unitsInSlot` を通す**。
+   ------------------------------------------------------------ */
+const unitsInSlot = (f, st, k) => {
+  const q = Math.round(((st && st.foods && st.foods[f.id]) || 0));
+  if(!(q > 0)) return 0;
+  if(f.slot2) return f.slot === k ? Math.min(1, q) : (f.slot2 === k ? Math.max(0, q - 1) : 0);
+  const sl = slotsOf(f, st);
+  return sl.length === 1 && sl[0] === k ? q : 0;
+};
+const occupiesSlot = (f, st, k) => unitsInSlot(f, st, k) > 0;
+/* **昼食を「必ず自宅」と決め打ちしない**（v.216）。
+   `slot2` の品目が入った日は昼食も店のメニューで埋まる。
+   `slot2` の品目が無ければ、昼食の枠を持つ品目は1つも無いので従来どおり true になる。 */
 const homeMealDay = (slot, st) =>
   st.skip !== slot &&
-  !FOODS.some(f => f.slot === slot && !f.home && Math.round((st.foods[f.id] || 0)) > 0);
+  !FOODS.some(f => !f.home && occupiesSlot(f, st, slot));
 const homeBreakfastDay = st => homeMealDay('b', st);
 const homeDinnerDay    = st => homeMealDay('d', st);
 
@@ -4380,9 +4424,7 @@ const homeDinnerDay    = st => homeMealDay('d', st);
 const HOME_B_QUOTA = {egg:2, natto:1};            // 朝食の枠へ回す単位数の上限
 const bQuota = (f, st) => homeBreakfastDay(st) ? (HOME_B_QUOTA[f.id] || 0) : 0;
 /* その日、自宅で食べる食事の枠。昼食は外食メニューを置いていないので常に自宅。 */
-const homeMealsOf = st => ['b','l','d'].filter(sl =>
-  sl !== st.skip &&
-  (sl === 'l' ? true : sl === 'b' ? homeBreakfastDay(st) : homeDinnerDay(st)));
+const homeMealsOf = st => ['b','l','d'].filter(sl => homeMealDay(sl, st));
 
 /* その日、自宅の食材を置ける食事の枠。
    昼食には外食メニューが無いので、3食の日の昼食は必ず自宅になる。
@@ -5174,7 +5216,7 @@ const GRAM = {
      そのため**この2品は「食べる量」に1gも乗っていなかった**。
      どちらも1週間の型には入らないので、型の実測値は変わらない。
      **`GRAM` の鍵は id で、`FOODS` と綴りが合っているかを確かめること。** */
-  sk_mazenokke:550, sk_gyudon:430, mt_gyuzara:500, mt_rice:250, mt_gyumeshi:400, mt_miso:180,
+  sk_mazenokke:550, sk_mazenokke_oo:628, sk_gyudon:430, mt_gyuzara:500, mt_rice:250, mt_gyumeshi:400, mt_miso:180,
   mn_tamagodon:430,                                 // 親子丼と同じ見当（丼の器1杯・みそ汁は別）
   ys_hamegg:520, ys_saba:560, ys_rice:250, ys_butadon:400, nk_oyako:430, katsuju:450,
   // --- 自宅の食材 ---
@@ -5294,6 +5336,8 @@ const MICRO = {
      `GRAM` の250gは「食べる量」の表示にしか使わないので、そちらは触っていない。
      ------------------------------------------------------------ */
   sk_mazenokke: {ca:50, fe:1.5, zn:2.0, mg:40, vd:1.0, ve:0.8, b1:0.15, b2:0.30, b6:0.20, b12:1.0, fol:30},
+  // 大盛＝並盛＋ご飯78gぶん（ca+2.3・fe+0.08・zn+0.47・mg+5.5・b1+0.016・b2+0.008・b6+0.016・葉酸+2.3）
+  sk_mazenokke_oo: {ca:52, fe:1.6, zn:2.5, mg:46, vd:1.0, ve:0.8, b1:0.17, b2:0.31, b6:0.22, b12:1.0, fol:32},
   sk_gyudon:    {ca:40, fe:2.0, zn:4.0, mg:40, vd:0.3, ve:0.8, b1:0.10, b2:0.15, b6:0.30, b12:1.0, fol:20},
   mt_gyuzara:   {ca:30, fe:1.5, zn:3.0, mg:35, vd:0.3, ve:0.7, b1:0.10, b2:0.10, b6:0.20, b12:0.8, fol:15},
   mt_gyumeshi:  {ca:15, fe:1.7, zn:3.2, mg:30, vd:0.3, ve:0.7, b1:0.08, b2:0.10, b6:0.25, b12:1.0, fol:15},
@@ -5309,7 +5353,7 @@ const MICRO = {
 };
 /* 微量栄養素が「推定値」の品目。④でそう書くためだけに持つ。
    **店のご飯2つは入れない** — 成分表から出した代表値で、ほかの自宅の食品と同じ層。 */
-const MICRO_EST = ['sk_mazenokke', 'sk_gyudon', 'mt_gyuzara', 'mt_gyumeshi', 'mt_miso',
+const MICRO_EST = ['sk_mazenokke', 'sk_mazenokke_oo', 'sk_gyudon', 'mt_gyuzara', 'mt_gyumeshi', 'mt_miso',
                    'ys_hamegg', 'ys_saba', 'ys_butadon', 'nk_oyako', 'katsuju', 'mn_tamagodon',
                    'rice', 'tofu'];
 FOODS.forEach(f => {
