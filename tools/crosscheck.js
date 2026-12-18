@@ -299,11 +299,12 @@ const eq = (a, b) => Math.abs(a - b) < 1e-6;
       bad('週の型', `README:${r.line} ${lab}曜の夕食に ${byId(id).name} が書かれていません`); });
   });
   // サバ缶の缶数・ドレッシングの有無
+  /* v.218 でサバ缶が型から外れたので、0缶のときは README の缶数の記述を求めない。 */
   const sabaDays = Object.values(WEEKLY_PLAN).filter(p => p.saba).length;
-  if(!readme.includes(`週${sabaDays}缶`))
+  if(sabaDays > 0 && !readme.includes(`週${sabaDays}缶`))
     bad('週の型', `サバ缶は週${sabaDays}缶だが README に「週${sabaDays}缶」の記述がありません`);
   const dressDays = Object.values(WEEKLY_PLAN).filter(p => p.dressing).length;
-  if(dressDays !== 7) bad('週の型', `ドレッシングの日数が ${dressDays} 日です（README は7日すべて）`);
+  if(dressDays !== 0) bad('週の型', `ドレッシングの日数が ${dressDays} 日です（v.218 で型から外した）`);
   // 外食の日
   const eatOut = Object.keys(WEEKLY_PLAN).filter(i =>
     Object.keys(WEEKLY_PLAN[i]).some(id => (byId(id) || {}).shop && byId(id).slot === 'd'));
