@@ -158,6 +158,12 @@ function applyCase(c){
   setVal('savasShare', c.share);    setVal('fixSpoons', c.fix);
   setChk('twoDoses', c.two); setChk('restSavas', c.rest); setChk('schedDetail', c.detail);
   // ご飯の中身を入れ替える（v.192）。チェックを書き替えただけでは FOODS が変わらない
+  /* もち麦は v.223 から「混ぜるか」ではなく**量(g)**が本体。
+     チェックだけ書き替えても `applyRiceMix` が量に合わせて戻してしまうので、量のほうを振る。 */
+  if(typeof mochiOv === 'object' && typeof MOCHI_BASE === 'object'){
+    const g = c.mochi ? (typeof MOCHI_RESUME === 'number' ? MOCHI_RESUME : 25) : 0;
+    if(Math.abs(g - MOCHI_BASE.g) > 1e-9) mochiOv.g = g; else delete mochiOv.g;
+  }
   setChk('riceMochi', c.mochi); if(typeof applyRiceMix === 'function') applyRiceMix();
   // 期限優先（v.195）。切り替えの後始末（自動で入れた数の0戻し・手入力の引き継ぎ）も通す
   setChk('perishFirst', c.perish); if(typeof onPerishToggle === 'function') onPerishToggle();

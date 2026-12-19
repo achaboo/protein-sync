@@ -882,7 +882,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
    ============================================================ */
 // 画面下部に表示するバージョン。内容を変えたらここを更新する。
 // 公開ページはブラウザにキャッシュされるため、表示中の版を見分けるための目印。
-const APP_VERSION = '2026-09-01.222';
+const APP_VERSION = '2026-09-01.223';
 
 /* ============================================================
    プロテインの製品情報。**製品を変えるときはこのブロックだけ直す。**
@@ -1175,9 +1175,9 @@ const FOODS = [
      **飽和0.15g（推定値）**。合計の端数は 食塩・炭水化物・kcal は上へ、食物繊維は下へ丸めた
      （見積りを甘くしない向き）。v.190 で単体の品目として足した「もち麦」は、この形に置き換えて消した。
      店の無料ご飯（松屋・吉野家）は白飯のまま。 */
-  {id:'rice',    name:'ご飯（0.5合）＋もち麦25g', short:'もち麦ご飯', note:'1杯 約6.9g',
-   weekName:'もち麦ご飯', ruleNote:'1杯＝ご飯0.5合にもち麦25gを加えて炊いたもの<br>エネルギーの不足から自動計算<br>（0〜6杯＝0〜3合＋もち麦150g）<br>もち麦の微量栄養素は推定値',
-   price:52, p:6.88, unit:'杯', sat:0.22, salt:0.01, carbG:77.5, fiber:5.7, kcal:342, fat:1.1,
+  {id:'rice',    name:'ご飯（0.5合）', short:'ご飯', note:'0.5合 約4.5g',
+   weekName:'ご飯', ruleNote:'エネルギーの不足から自動計算<br>（0〜6杯＝0〜3合）',
+   price:33, p:4.5, unit:'杯', sat:0.1, salt:0, carbG:58.0, fiber:2.5, kcal:257, fat:0.7,
    slots:['d'], lock:true, slot:'d', home:true, homeMeal:true, homeBreakfast:true, fixedMenu:true,
    /* **slotLimit は「人が1食で食べられる量」で決める。エネルギーの都合で上げない。**
       この値は 1杯（0.5合）から 2杯 → 3杯 → 4杯 と3回引き上げられている。
@@ -5323,9 +5323,9 @@ const GRAM = {
   egg:50,            // 1個の可食部
   saba:190, saba_aji:190, saba_miso:190,   // 1缶（固形＋汁）
   tuna:70,           // 1缶（油を切った見当）
-  /* 0.5合＝米75g → 165g ＋ もち麦25g（炊きあがりは乾燥の約3倍）→ 75g（v.222）。
+  /* 0.5合＝米75g → 165g（v.223。もち麦は初期値0g）。
      **ご飯だけは `applyMochiTo` が混ぜる量から組み直す**ので、ここは初期値としてだけ効く */
-  rice:240,
+  rice:165,
   tofu:350,          // 1丁（v.194）
   natto:50, natto_plain:50,
   /* この3つは利用者の実測・指定による（v.177）。
@@ -5454,7 +5454,9 @@ const MICRO = {
    **店のご飯2つは入れない** — 成分表から出した代表値で、ほかの自宅の食品と同じ層。 */
 const MICRO_EST = ['sk_mazenokke', 'sk_mazenokke_oo', 'sk_gyudon', 'mt_gyuzara', 'mt_gyumeshi', 'mt_miso',
                    'ys_hamegg', 'ys_saba', 'ys_butadon', 'nk_oyako', 'katsuju', 'mn_tamagodon',
-                   'rice', 'tofu'];
+                   /* ご飯は**もち麦を混ぜた日だけ**推定値（`applyMochiTo` が立てる・v.223）。
+                      初期値の0gは成分表「めし・精白米」そのものなので、ここには入れない */
+                   'tofu'];
 FOODS.forEach(f => {
   if(MICRO[f.id]) f.micro = MICRO[f.id];
   if(MICRO_EST.includes(f.id)) f.microEst = true;
@@ -5484,14 +5486,16 @@ const RICE_PLAIN = {name:'ご飯（0.5合）', short:'ご飯', weekName:'ご飯'
    ご飯の行の値は「白米0.5合 ＋ もち麦(混ぜる量)」として**毎回組み立てる**。
    **混ぜる量を減らせば食費も比例して下がる**（利用者の「もち麦は高いのであまり摂りたくない」）。
    ------------------------------------------------------------ */
-/* **混ぜる量の初期値は25g**（v.222・利用者の指定「もち麦は高いので…」）。
-   50gのときと比べて**週の食費が1日49円安く**、ツールが見ている条件はどれも落ちない
-   （繊維43.1g・Mg・鉄とも目標超）。`DEFAULTS_VER` は上げていない —
-   `mochiOv` は**初期値との差だけ**を持つので、25gに変えればどの端末にもそのまま届く
-   （上げると筋トレのチェックまで初期値へ戻ってしまう）。
-   **自分で量を変えた端末では、その値が残る**（それが設定の意味なので正しい）。 */
-const MOCHI_BASE = {g:25, kcal:339, p:9.5, fat:1.6, sat:0.46, carbG:78.1, fiber:12.9, salt:0.05,
+/* **混ぜる量の初期値は0g＝もち麦を混ぜない**（v.223・利用者の指定）。
+   50g→25g→0g と2段で下げた。週の食費は 1,277→1,228→**1,147円**（1日あたり）で、
+   **ツールが見ている条件はどれも落ちない**（繊維40.6g・Mg・鉄とも目標超・7日とも◎）。
+   `DEFAULTS_VER` は上げていない — `mochiOv` は**初期値との差だけ**を持つので、
+   初期値を変えればどの端末にもそのまま届く（上げると筋トレのチェックまで初期値へ戻る）。
+   **自分で量を変えた端末では、その値が残る**（それが設定の意味なので正しい）。
+   **戻すときの量は `MOCHI_RESUME`**（チェックを入れ直したときに入る量）。 */
+const MOCHI_BASE = {g:0, kcal:339, p:9.5, fat:1.6, sat:0.46, carbG:78.1, fiber:12.9, salt:0.05,
                     bagG:500, bagYen:387};
+const MOCHI_RESUME = 25;
 /* もち麦100gあたりの微量栄養素（**推定値**）。1食ぶんは混ぜる量に比例させる */
 const MOCHI_MICRO = {ca:37, fe:1.7, zn:1.1, mg:40, ve:0.3, b1:0.14, b2:0.03, b6:0.13, fol:10};
 /* 利用者が直した値だけを持つ（初期値と同じものは持たない）。設定なので保存とリンクで運ぶ（キー `mc`） */
@@ -5506,7 +5510,13 @@ function mochiPart(){
   o.micro = {}; Object.keys(MOCHI_MICRO).forEach(k => o.micro[k] = MOCHI_MICRO[k] * r);
   return o;
 }
-const riceMochiOn = () => { const c = $('riceMochi'); return !c || c.checked; };
+/* **「混ぜるか」と「何g混ぜるか」を1つの値にまとめた**（v.223）。
+   初期値が0gになったので、**チェックが入ったまま量が0の日**ができてしまう
+   （押しても何も起きないチェックが画面に残る）。
+   いまは**チェックは `g > 0` の言い換え**で、押すと量のほうが動く。
+   `mochiLastG` は「外す直前の量」で、入れ直したときにそこへ戻る。 */
+let mochiLastG = MOCHI_RESUME;
+const riceMochiOn = () => mochiVal('g') > 0;
 /* **`FOOD_BASE.rice` と `foodOverride.rice` は、つねに「白米0.5合」だけを指す**（v.221）。
    もち麦は `applyFoodOverrides` の中でそのあとから足す。
    v.220 までは合計をべた書きしていたので、③の「価格・栄養成分を変更」で直した値が
@@ -5520,8 +5530,7 @@ function applyMochiTo(f){
      そのとき `FOOD_BASE.rice` にはまだ v.220 までの「合計」が入っている。
      土台を足し算の出発点にすると、その一瞬だけ二重に数えることになる。 */
   EDIT_KEYS.forEach(([k]) => f[k] = ov[k] !== undefined ? ov[k] : RICE_PLAIN[k]);
-  // 0g は「混ぜない」と同じ（名前に「＋もち麦0g」と出さない）
-  if(!riceMochiOn() || !(mochiVal('g') > 0)){
+  if(!riceMochiOn()){
     ['name','short','weekName','ruleNote','gram','micro','microEst'].forEach(k => f[k] = RICE_PLAIN[k]);
     base.note = RICE_PLAIN.note;
     return;
@@ -5546,8 +5555,11 @@ function applyRiceMix(){
   if(!f) return;
   const base = FOOD_BASE.rice;
   EDIT_KEYS.forEach(([k]) => base[k] = RICE_PLAIN[k]);   // 土台は白米0.5合だけ
-  const gt = $('mochiGTxt');
-  if(gt) gt.textContent = r1(mochiVal('g'));
+  const g = mochiVal('g');
+  if(g > 0) mochiLastG = g;
+  const gt = $('mochiGTxt'), cb = $('riceMochi');
+  if(gt) gt.textContent = r1(g > 0 ? g : mochiLastG);   // 外しているときは「入れ直すと何gになるか」
+  if(cb) cb.checked = g > 0;
   applyFoodOverrides();          // 白米の変更を乗せ、もち麦を足し、行の表示も書き直す
 }
 /* もち麦の編集欄（v.221）。**基準が品目ごとの「1単位あたり」ではなく
@@ -5612,8 +5624,15 @@ function saveMochiEditor(){
    両方で受ける。change だけだと、先の input で document の onInputChanged が
    古い中身のまま「混ぜない」の鍵で balCache に結果を入れてしまい、
    change のあとの再計算がその誤った結果を拾う（v.192 の確認で踏んだ） */
-$('riceMochi').addEventListener('input',  applyRiceMix);
-$('riceMochi').addEventListener('change', applyRiceMix);
+function onRiceMochiToggle(){
+  const want = $('riceMochi').checked;
+  if(want === (mochiVal('g') > 0)) return;              // input→change の2回目は何もしない
+  const g = want ? (mochiLastG > 0 ? mochiLastG : MOCHI_RESUME) : 0;
+  if(Math.abs(g - MOCHI_BASE.g) > 1e-9) mochiOv.g = g; else delete mochiOv.g;
+  applyRiceMix();
+}
+$('riceMochi').addEventListener('input',  onRiceMochiToggle);
+$('riceMochi').addEventListener('change', onRiceMochiToggle);
 
 /* 自宅の食品だけを合計し、値を持たない品目は名前を集めて返す。 */
 function calcMicro(st, sv){
@@ -6288,8 +6307,11 @@ function load(){
     if(d.rest !== undefined && !staleEx) $('restSavas').checked = !!d.rest;
     if(d.two  !== undefined && !staleEx) $('twoDoses').checked = !!d.two;
     if(d.sd   !== undefined) $('schedDetail').checked = !!d.sd;
-    if(d.mochi !== undefined) $('riceMochi').checked = !!d.mochi;   // 設定なので日付に関係なく残す（v.192）
     if(d.mc) Object.assign(mochiOv, d.mc);                         // もち麦の量・値（v.221）
+    /* v.222 以前の保存は「混ぜるか」をチェックで持っていた（キー `mochi`）。
+       **オフだったものだけ量0として引き継ぐ** — オンだったものを引き継ぐと、
+       v.223 で初期値を0gにした意味が無くなる（量は `mc` が持っている） */
+    if(d.mochi === false && (!d.mc || d.mc.g === undefined)) mochiOv.g = 0;
     // 期限優先も設定（v.195）。v.198 で初期値をオンにしたので、既定値を変えた版では初期値へ戻す
     if(staleEx) $('perishFirst').checked = $('perishFirst').defaultChecked;
     else if(d.perish !== undefined) $('perishFirst').checked = !!d.perish;
@@ -6424,8 +6446,8 @@ function applySettingsFromHash(hash){
     if(d.rest !== undefined) $('restSavas').checked = !!d.rest;   // 設定なので日付に関係なく反映
     if(d.two  !== undefined) $('twoDoses').checked  = !!d.two;
     if(d.sd   !== undefined) $('schedDetail').checked = !!d.sd;
-    if(d.mochi !== undefined) $('riceMochi').checked = !!d.mochi;
     if(d.mc){ Object.keys(mochiOv).forEach(k => delete mochiOv[k]); Object.assign(mochiOv, d.mc); }
+    if(d.mochi === false && (!d.mc || d.mc.g === undefined)) mochiOv.g = 0;
     if(d.perish !== undefined){ $('perishFirst').checked = !!d.perish; onPerishToggle(); }
     applyRiceMix();   // 品目の値の変更（d.ov）を入れたあとに中身を入れ替える
 
