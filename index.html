@@ -325,6 +325,7 @@ table.simple td.time small{font-weight:400}
 #schedTable{table-layout:fixed}               /* 中身の長さで列幅が広がらないよう固定する */
 #schedTable th:first-child{width:32%}   /* v.212：「夕食（18:00）」が375pxで1行に収まる幅 */
 #schedule td.time .nw{white-space:nowrap}
+    .nowrap{white-space:nowrap}
 #schedTable th{white-space:normal}
 #schedule td.time,table.simple #schedule td.time{width:auto;white-space:normal;padding-left:6px;padding-right:6px}
 #schedule td.time .amt{margin-top:6px;color:var(--brand-d);font-weight:700}
@@ -723,7 +724,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
     </p>
     <p class="hint" style="margin-top:0">
       <b>品目名の左のチェックは「この品目を使ってよい」</b>という意味です
-      （「今日これを食べる」ではありません）。初期値では7品目（ロースかつ重・サラダチキン・ほぐしサラダチキン・調整豆乳・サバ缶（味付）・サバ缶（みそ煮）・むき甘栗）だけが外れています。
+      （「今日これを食べる」ではありません）。初期値では9品目（ロースかつ重・サラダチキン・ほぐしサラダチキン・調整豆乳・サバ缶（味付）・サバ缶（みそ煮）・むき甘栗・アーモンド・ミックスサラダ）だけが外れています。
       <b>買わない品目・食べない品目は外してください。</b>
       外した品目は数量を0として扱い、自動計算の組み立てからも除きます。
       <b>この設定は翌日も続きます</b>（v.165で変更）。一度整えれば毎朝やり直す必要はありません。
@@ -881,7 +882,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
    ============================================================ */
 // 画面下部に表示するバージョン。内容を変えたらここを更新する。
 // 公開ページはブラウザにキャッシュされるため、表示中の版を見分けるための目印。
-const APP_VERSION = '2026-09-01.220';
+const APP_VERSION = '2026-09-01.221';
 
 /* ============================================================
    プロテインの製品情報。**製品を変えるときはこのブロックだけ直す。**
@@ -1175,8 +1176,8 @@ const FOODS = [
      （見積りを甘くしない向き）。v.190 で単体の品目として足した「もち麦」は、この形に置き換えて消した。
      店の無料ご飯（松屋・吉野家）は白飯のまま。 */
   {id:'rice',    name:'ご飯（0.5合）＋もち麦50g', short:'もち麦ご飯', note:'1杯 約9.3g',
-   weekName:'もち麦ご飯', ruleNote:'1杯＝ご飯0.5合にもち麦50gを加えて炊いたもの<br>エネルギーの不足から自動計算<br>（0〜6杯＝0〜3合＋もち麦300g）<br>もち麦の飽和脂肪酸・微量栄養素は推定値',
-   price:72, p:9.25, unit:'杯', sat:0.25, salt:0.03, carbG:97.1, fiber:8.9, kcal:427, fat:1.5,
+   weekName:'もち麦ご飯', ruleNote:'1杯＝ご飯0.5合にもち麦50gを加えて炊いたもの<br>エネルギーの不足から自動計算<br>（0〜6杯＝0〜3合＋もち麦300g）<br>もち麦の微量栄養素は推定値',
+   price:72, p:9.25, unit:'杯', sat:0.33, salt:0.03, carbG:97.1, fiber:9.0, kcal:427, fat:1.5,
    slots:['d'], lock:true, slot:'d', home:true, homeMeal:true, homeBreakfast:true, fixedMenu:true,
    /* **slotLimit は「人が1食で食べられる量」で決める。エネルギーの都合で上げない。**
       この値は 1杯（0.5合）から 2杯 → 3杯 → 4杯 と3回引き上げられている。
@@ -1432,6 +1433,15 @@ FOODS.forEach(f => {
 });
 let foodOverride = {};                       // {id: {price: 300, ...}} 変えた項目だけ
 const isEdited = f => !!foodOverride[f.id];
+/* 編集欄に出す値。**合計ではなく「土台＋変更」**を出す（v.221）。
+   ご飯は `f` が「白米＋もち麦」の合計になっているので、`f[k]` を出すと
+   保存のたびにもち麦ぶんが白米の変更として積み上がる。 */
+const edVal = (f, k) => {
+  const base = FOOD_BASE[f.id];
+  if(!base) return f[k] || 0;                 // 自由入力から足した品目
+  const ov = foodOverride[f.id] || {};
+  return ov[k] !== undefined ? ov[k] : base[k];
+};
 /* **品目ごとの消費期限**（v.199・利用者の要望）。「価格・栄養成分を変更」の中で入れる。
    値は 'YYYY-MM-DD'。設定と同じ扱いで、日付をまたいでも残し、保存とリンクで運ぶ（キー `exp`）。
    **表示だけ** — 自動計算の「期限が近い品目を優先する」はまだこの日付を見ていない。
@@ -1524,7 +1534,12 @@ const foodRow = f => `
       // 全角の「）」で終わる注記は、そのあとに半角スペースを足すと空きすぎて見える
       `<small><span id="info_${f.id}">${infoHtml(f)}</span>` +
       /* もち麦を混ぜるかどうか（v.192）。ご飯の行にだけ置く。**設定**なので日付をまたいでも残り、リンクでも運ぶ */
-      `${f.id === 'rice' ? `<br><label class="use"><input type="checkbox" id="riceMochi" checked>もち麦50gを混ぜて炊く</label>` : ''}` +
+      `${f.id === 'rice'
+          ? `<br><label class="use"><input type="checkbox" id="riceMochi" checked>` +
+            `<span class="nowrap">もち麦<span id="mochiGTxt">50</span>gを混ぜて炊く</span></label>` +
+            // もち麦そのものの量・価格・栄養成分を直す（v.221）。ご飯の行の値とは別に持つ
+            `<br><button type="button" class="mini-btn del-btn" data-edit-mochi="1">もち麦の量・価格・栄養成分を変更</button>`
+          : ''}` +
       // どの品目も値を直せる。自由入力から足した品目は消すこともできる
       `<br><button type="button" class="mini-btn del-btn" data-edit="${f.id}">` +
         `${f.custom ? '品目名・価格・栄養成分を変更' : '価格・栄養成分を変更'}</button>` +
@@ -1635,6 +1650,12 @@ function applyFoodOverrides(){
     if(!base) return;                        // 自由入力から足した品目は対象外
     const ov = foodOverride[f.id] || {};
     EDIT_KEYS.forEach(([k]) => f[k] = ov[k] !== undefined ? ov[k] : base[k]);
+    if(f.id === 'rice'){                     // 白米の値にもち麦を足す（v.221）
+      applyMochiTo(f);
+      const nm = $('nm_rice'), rn = $('rn_rice');
+      if(nm) nm.textContent = f.name;
+      if(rn) rn.innerHTML = f.ruleNote;
+    }
     f.note = base.note.replace(/約[0-9.]+ ?g/, '約' + r1(f.p) + 'g');
     const info = $('info_' + f.id);
     if(info) info.innerHTML = infoHtml(f);
@@ -1666,7 +1687,9 @@ function openEditor(id){
   box.className = 'edit-box'; box.id = 'editBox'; box.dataset.for = id;
   box.innerHTML =
     `<b>${esc((f.shop ? f.shop + ' ' : '') + f.name)}</b>` +
-    `<small>1${esc(f.unit)}あたりの値です。商品の栄養成分表示から書き写してください。</small>` +
+    `<small>1${esc(f.unit)}あたりの値です。商品の栄養成分表示から書き写してください。` +
+    (id === 'rice' ? '<b>ここで直すのは白米0.5合ぶんだけ</b>で、もち麦は下の「もち麦の量・価格・栄養成分を変更」で直します。' : '') +
+    `</small>` +
     // 自由入力から足した品目は、名前と単位もあとから直せる
     (f.custom
       ? `<div class="other-body">` +
@@ -1677,7 +1700,7 @@ function openEditor(id){
     `<div class="other-body">` +
     EDIT_KEYS.map(([k, label, step]) =>
       `<div><span>${label}</span>` +
-      `<input type="number" inputmode="decimal" id="ed_${k}" value="${f[k] || 0}" min="0" step="${step}"></div>`).join('') +
+      `<input type="number" inputmode="decimal" id="ed_${k}" value="${edVal(f, k)}" min="0" step="${step}"></div>`).join('') +
     // 期限のある品目だけ消費期限を入れられる（v.199）。空にすると表示も消える
     (isPerish(f)
       ? `<div><span>消費期限</span><input type="date" id="ed_exp" value="${esc(foodExp[id] || '')}"></div>`
@@ -2628,6 +2651,7 @@ function autoQuantities(st0, keep, keepOff){
                st.otherCarb, st.otherFiber,
                Object.keys(keep).sort().join(','),
                riceMochiOn() ? 'mochi' : 'plain', JSON.stringify(foodOverride),   // 品目の中身が変わる設定（v.192）
+               JSON.stringify(mochiOv),                                          // もち麦の量・値（v.221）
                perishOn() && !keepOff                                            // 期限優先（v.195）
                  ? 'perish:' + PERISH_IDS.map(id => perishWeight(id).toFixed(2)).join(',') : '',   // 期限の近さ（v.201）
                keepOff ? 'week' : Object.keys(foodOff).sort().join(',')].join('|');
@@ -5444,28 +5468,136 @@ FOODS.forEach(f => {
    ------------------------------------------------------------ */
 /* ご飯の注記。もち麦を混ぜるかどうか（`riceMochi`・v.192）で入れ替える */
 const RICE_RULE_PLAIN = 'エネルギーの不足から自動計算<br>（0〜6杯＝0〜3合）';
-const RICE_RULE_MOCHI = '1杯＝ご飯0.5合にもち麦50gを加えて炊いたもの<br>エネルギーの不足から自動計算<br>' +
-                        '（0〜6杯＝0〜3合＋もち麦300g）<br>もち麦の飽和脂肪酸・微量栄養素は推定値';
-const RICE_MIX = {
-  plain: {name:'ご飯（0.5合）', short:'ご飯', weekName:'ご飯', note:'0.5合 約4.5g', ruleNote:RICE_RULE_PLAIN,
-          p:4.5, fat:0.7, sat:0.1, salt:0, carbG:58.0, fiber:2.5, kcal:257, price:33,
-          gram:165, micro:MICRO.rice_plain, microEst:false},
-  mochi: {name:'ご飯（0.5合）＋もち麦50g', short:'もち麦ご飯', weekName:'もち麦ご飯', note:'1杯 約9.3g', ruleNote:RICE_RULE_MOCHI,
-          p:9.25, fat:1.5, sat:0.25, salt:0.03, carbG:97.1, fiber:8.9, kcal:427, price:72,
-          gram:315, micro:MICRO.rice, microEst:true}
-};
+const RICE_PLAIN = {name:'ご飯（0.5合）', short:'ご飯', weekName:'ご飯', note:'0.5合 約4.5g', ruleNote:RICE_RULE_PLAIN,
+                    p:4.5, fat:0.7, sat:0.1, salt:0, carbG:58.0, fiber:2.5, kcal:257, price:33,
+                    gram:165, micro:MICRO.rice_plain, microEst:false};
+/* ------------------------------------------------------------
+   **もち麦は「ご飯の中身」ではなく、独立した値として持つ**（v.221・利用者の要望
+   「他の食材のように、価格や栄養成分が変更できるようにしたい」）。
+   v.220 までは `RICE_MIX.mochi` に「ご飯0.5合＋もち麦50g」の合計をべた書きしていたので、
+   **もち麦だけを直す手段が無かった**（③の「価格・栄養成分を変更」は合計の値を直すもので、
+   しかも `foodOverride` は id ごとに1つなので、混ぜない日のご飯にも同じ変更が乗ってしまう）。
+   いまは **100gあたりの栄養成分・袋の内容量と価格・混ぜる量(g)** を別に持ち、
+   ご飯の行の値は「白米0.5合 ＋ もち麦(混ぜる量)」として**毎回組み立てる**。
+   **混ぜる量を減らせば食費も比例して下がる**（利用者の「もち麦は高いのであまり摂りたくない」）。
+   ------------------------------------------------------------ */
+const MOCHI_BASE = {g:50, kcal:339, p:9.5, fat:1.6, sat:0.46, carbG:78.1, fiber:12.9, salt:0.05,
+                    bagG:500, bagYen:387};
+/* もち麦100gあたりの微量栄養素（**推定値**）。1食ぶんは混ぜる量に比例させる */
+const MOCHI_MICRO = {ca:37, fe:1.7, zn:1.1, mg:40, ve:0.3, b1:0.14, b2:0.03, b6:0.13, fol:10};
+/* 利用者が直した値だけを持つ（初期値と同じものは持たない）。設定なので保存とリンクで運ぶ（キー `mc`） */
+const mochiOv = {};
+const mochiVal = k => (mochiOv[k] !== undefined ? mochiOv[k] : MOCHI_BASE[k]);
+const mochiEdited = () => Object.keys(mochiOv).length > 0;
+/* 混ぜる量ぶんのもち麦。**炊きあがりは乾燥重量の約3倍**（`gram` の見積り） */
+function mochiPart(){
+  const g = mochiVal('g'), r = g / 100, bag = mochiVal('bagG');
+  const o = {gram: g * 3, price: bag > 0 ? mochiVal('bagYen') * g / bag : 0};
+  ['kcal','p','fat','sat','carbG','fiber','salt'].forEach(k => o[k] = mochiVal(k) * r);
+  o.micro = {}; Object.keys(MOCHI_MICRO).forEach(k => o.micro[k] = MOCHI_MICRO[k] * r);
+  return o;
+}
 const riceMochiOn = () => { const c = $('riceMochi'); return !c || c.checked; };
+/* **`FOOD_BASE.rice` と `foodOverride.rice` は、つねに「白米0.5合」だけを指す**（v.221）。
+   もち麦は `applyFoodOverrides` の中でそのあとから足す。
+   v.220 までは合計をべた書きしていたので、③の「価格・栄養成分を変更」で直した値が
+   **混ぜる日と混ぜない日のどちらにも同じように乗っていた**（白米だけを直せなかった）。
+   足し算を `applyFoodOverrides` の中に置くのは、**ご飯の値を直したときも
+   （`applyRiceMix` を通らずに）同じ道を通す**ため。 */
+function applyMochiTo(f){
+  const base = FOOD_BASE.rice, ov = foodOverride.rice || {};
+  /* **土台は読まずに毎回 `RICE_PLAIN` から組み直す** — `load()` は
+     `applyRiceMix` より先に `applyFoodOverrides` を呼ぶ道があり、
+     そのとき `FOOD_BASE.rice` にはまだ v.220 までの「合計」が入っている。
+     土台を足し算の出発点にすると、その一瞬だけ二重に数えることになる。 */
+  EDIT_KEYS.forEach(([k]) => f[k] = ov[k] !== undefined ? ov[k] : RICE_PLAIN[k]);
+  // 0g は「混ぜない」と同じ（名前に「＋もち麦0g」と出さない）
+  if(!riceMochiOn() || !(mochiVal('g') > 0)){
+    ['name','short','weekName','ruleNote','gram','micro','microEst'].forEach(k => f[k] = RICE_PLAIN[k]);
+    base.note = RICE_PLAIN.note;
+    return;
+  }
+  const m = mochiPart(), g = r1(mochiVal('g'));
+  f.p = r2(f.p + m.p);  f.fat = r2(f.fat + m.fat);  f.sat = r2(f.sat + m.sat);
+  f.salt = r2(f.salt + m.salt);  f.carbG = r1(f.carbG + m.carbG);
+  f.fiber = r1(f.fiber + m.fiber);
+  f.kcal = Math.round(f.kcal + m.kcal);  f.price = Math.round(f.price + m.price);
+  f.gram = Math.round(RICE_PLAIN.gram + m.gram);
+  const micro = {};
+  Object.keys(RICE_PLAIN.micro).forEach(k => micro[k] = RICE_PLAIN.micro[k]);
+  Object.keys(m.micro).forEach(k => micro[k] = (micro[k] || 0) + m.micro[k]);
+  f.micro = micro; f.microEst = true;
+  f.name = `ご飯（0.5合）＋もち麦${g}g`; f.short = 'もち麦ご飯'; f.weekName = 'もち麦ご飯';
+  f.ruleNote = `1杯＝ご飯0.5合にもち麦${g}gを加えて炊いたもの<br>エネルギーの不足から自動計算<br>` +
+               `（0〜6杯＝0〜3合＋もち麦${r1(g * 6)}g）<br>もち麦の微量栄養素は推定値`;
+  base.note = '1杯 約0g';          // 数字はこのあと `applyFoodOverrides` が入れ直す
+}
 function applyRiceMix(){
-  const f = foodById('rice'), v = RICE_MIX[riceMochiOn() ? 'mochi' : 'plain'];
+  const f = foodById('rice');
   if(!f) return;
-  ['name','short','weekName','ruleNote','gram','micro','microEst'].forEach(k => f[k] = v[k]);
   const base = FOOD_BASE.rice;
-  base.note = v.note;
-  EDIT_KEYS.forEach(([k]) => base[k] = v[k]);
-  const nm = $('nm_rice'), rn = $('rn_rice');
-  if(nm) nm.textContent = v.name;
-  if(rn) rn.innerHTML = v.ruleNote;
-  applyFoodOverrides();          // FOOD_BASE から FOODS へ写し、行の注記と価格も書き直す
+  EDIT_KEYS.forEach(([k]) => base[k] = RICE_PLAIN[k]);   // 土台は白米0.5合だけ
+  const gt = $('mochiGTxt');
+  if(gt) gt.textContent = r1(mochiVal('g'));
+  applyFoodOverrides();          // 白米の変更を乗せ、もち麦を足し、行の表示も書き直す
+}
+/* もち麦の編集欄（v.221）。**基準が品目ごとの「1単位あたり」ではなく
+   「100gあたり＋袋」**なので、`openEditor` とは別に作る。
+   箱の id は `editBox` のままにして `closeEditor` を使い回す。 */
+const MOCHI_KEYS = [
+  ['kcal',  'エネルギー (kcal)', '1'],
+  ['p',     'たんぱく質 (g)',   '0.1'],
+  ['fat',   '脂質 (g)',         '0.1'],
+  ['sat',   '飽和脂肪酸 (g)',   '0.01'],
+  ['carbG', '炭水化物 (g)',     '0.1'],
+  ['fiber', '食物繊維 (g)',     '0.1'],
+  ['salt',  '食塩相当量 (g)',   '0.01']
+];
+function openMochiEditor(){
+  const row = $('row_rice');
+  if(!row) return;
+  const open = $('editBox');
+  closeEditor();
+  if(open && open.dataset.for === 'mochi') return;      // もう開いていれば閉じるだけ
+  const fld = (id, label, val, step) =>
+    `<div><span>${label}</span><input type="number" inputmode="decimal" id="${id}" ` +
+    `value="${val}" min="0" step="${step}"></div>`;
+  const box = document.createElement('div');
+  box.className = 'edit-box'; box.id = 'editBox'; box.dataset.for = 'mochi';
+  box.innerHTML =
+    `<b>もち麦</b>` +
+    `<small>ご飯1杯に混ぜる量と、商品の栄養成分表示の値です。` +
+    `<b>栄養成分は100gあたり</b>、価格は袋の内容量と値段で入れてください。` +
+    `混ぜる量を減らすと、栄養も価格もその割合で減ります。</small>` +
+    `<div class="other-body">` +
+      fld('ed_m_g', 'ご飯1杯に混ぜる量 (g)', r1(mochiVal('g')), '5') +
+    `</div>` +
+    `<small>100gあたりの栄養成分</small>` +
+    `<div class="other-body">` +
+      MOCHI_KEYS.map(([k, label, step]) => fld('ed_m_' + k, label, mochiVal(k), step)).join('') +
+    `</div>` +
+    `<small>価格</small>` +
+    `<div class="other-body">` +
+      fld('ed_m_bagG',   '袋の内容量 (g)', mochiVal('bagG'),   '50') +
+      fld('ed_m_bagYen', '袋の価格 (円)',  mochiVal('bagYen'), '1') +
+    `</div><div class="edit-actions">` +
+      `<button type="button" class="mini-btn" data-edit-mochi-save="1">保存</button>` +
+      `<button type="button" class="mini-btn" data-edit-cancel="1">取消</button>` +
+      (mochiEdited() ? `<button type="button" class="mini-btn" data-edit-mochi-reset="1">もち麦を初期値に戻す</button>` : '') +
+    `</div>`;
+  row.insertAdjacentElement('afterend', box);
+  box.scrollIntoView({block:'nearest'});
+}
+function saveMochiEditor(){
+  [['g', 0]].concat(MOCHI_KEYS.map(([k]) => [k, 0])).concat([['bagG', 1], ['bagYen', 0]])
+    .forEach(([k, min]) => {
+      let v = num('ed_m_' + k);
+      if(!(v >= min)) v = MOCHI_BASE[k];                 // 空欄や負の値は初期値に戻す
+      if(Math.abs(v - MOCHI_BASE[k]) > 1e-9) mochiOv[k] = v; else delete mochiOv[k];
+    });
+  closeEditor();
+  applyRiceMix();
+  onInputChanged();
 }
 /* ③の再計算より先に中身を入れ替える。**チェックボックスは input → change の順に2つ投げる**ので、
    両方で受ける。change だけだと、先の input で document の onInputChanged が
@@ -6043,7 +6175,7 @@ function save(){
 
 /* 保存だけを行い、URL には触らない。`syncHash` が `lk` を書き直すのにも使う。 */
 function writeStore(){
-  const d = {v:{}, c:{}, date:todayKey(), dv:DEFAULTS_VER, exd:exDate, rest:$('restSavas').checked, two:$('twoDoses').checked, sd:$('schedDetail').checked, mochi:$('riceMochi').checked, perish:$('perishFirst').checked, ao:autoOverride, calc:calculated, cf:customData(), ov:foodOverride, off:foodOff, exp:foodExp, pv:200, lk:appliedLink};
+  const d = {v:{}, c:{}, date:todayKey(), dv:DEFAULTS_VER, exd:exDate, rest:$('restSavas').checked, two:$('twoDoses').checked, sd:$('schedDetail').checked, mochi:$('riceMochi').checked, mc:mochiOv, perish:$('perishFirst').checked, ao:autoOverride, calc:calculated, cf:customData(), ov:foodOverride, off:foodOff, exp:foodExp, pv:200, lk:appliedLink};
   ALL_IDS().forEach(id => d.v[id] = $(id).value);
   EXERCISES.forEach(e => d.c[e.id] = $('c_' + e.id).checked);
   const body = bodyOf(d);
@@ -6145,6 +6277,7 @@ function load(){
     if(d.two  !== undefined && !staleEx) $('twoDoses').checked = !!d.two;
     if(d.sd   !== undefined) $('schedDetail').checked = !!d.sd;
     if(d.mochi !== undefined) $('riceMochi').checked = !!d.mochi;   // 設定なので日付に関係なく残す（v.192）
+    if(d.mc) Object.assign(mochiOv, d.mc);                         // もち麦の量・値（v.221）
     // 期限優先も設定（v.195）。v.198 で初期値をオンにしたので、既定値を変えた版では初期値へ戻す
     if(staleEx) $('perishFirst').checked = $('perishFirst').defaultChecked;
     else if(d.perish !== undefined) $('perishFirst').checked = !!d.perish;
@@ -6202,7 +6335,7 @@ const b64dec = str =>
   JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(str), c => c.charCodeAt(0))));
 
 function settingsPayload(){
-  const d = {v:{}, c:{}, ts:contentTs, date:todayKey(), rest:$('restSavas').checked, two:$('twoDoses').checked, sd:$('schedDetail').checked, mochi:$('riceMochi').checked, perish:$('perishFirst').checked};
+  const d = {v:{}, c:{}, ts:contentTs, date:todayKey(), rest:$('restSavas').checked, two:$('twoDoses').checked, sd:$('schedDetail').checked, mochi:$('riceMochi').checked, mc:mochiOv, perish:$('perishFirst').checked};
   d.cf = customData();
   d.ov = foodOverride;
   /* 「使う／使わない」も設定として運ぶ（v.165）。
@@ -6280,6 +6413,7 @@ function applySettingsFromHash(hash){
     if(d.two  !== undefined) $('twoDoses').checked  = !!d.two;
     if(d.sd   !== undefined) $('schedDetail').checked = !!d.sd;
     if(d.mochi !== undefined) $('riceMochi').checked = !!d.mochi;
+    if(d.mc){ Object.keys(mochiOv).forEach(k => delete mochiOv[k]); Object.assign(mochiOv, d.mc); }
     if(d.perish !== undefined){ $('perishFirst').checked = !!d.perish; onPerishToggle(); }
     applyRiceMix();   // 品目の値の変更（d.ov）を入れたあとに中身を入れ替える
 
@@ -6469,6 +6603,15 @@ $('foods').addEventListener('click', e => {
   if(del){
     removeCustomFood(del.getAttribute('data-del'));
     $('otherAddNote').innerHTML = '';
+    onInputChanged();
+    return;
+  }
+  if(hit('data-edit-mochi')){ openMochiEditor(); return; }
+  if(hit('data-edit-mochi-save')){ saveMochiEditor(); return; }
+  if(hit('data-edit-mochi-reset')){
+    Object.keys(mochiOv).forEach(k => delete mochiOv[k]);
+    closeEditor();
+    applyRiceMix();
     onInputChanged();
     return;
   }
@@ -6686,7 +6829,7 @@ $('reset').addEventListener('click', () => {
     '入力内容をすべて初期状態に戻します。\n\n' +
     '・体重 73.0kg / 基本係数 1.4 / 3食\n' +
     '・「今日の食事」→ その日の曜日の型に戻ります\n' +
-    '・品目の「使う／使わない」→ ロースかつ重・サラダチキン・ほぐしサラダチキン・調整豆乳・サバ缶（味付）・サバ缶（みそ煮）・むき甘栗だけ外す\n' +
+    '・品目の「使う／使わない」→ ロースかつ重・サラダチキン・ほぐしサラダチキン・調整豆乳・サバ缶（味付）・サバ缶（みそ煮）・むき甘栗・アーモンド・ミックスサラダだけ外す\n' +
     '・「賞味期限が近い品目を優先する」→ オン\n' +
     '・ウォーキング / サイクリングの距離 → 0\n' +
     '・筋トレのチェック → 全種目オフ（その日にやった種目だけ入れてください）\n' +
