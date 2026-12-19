@@ -739,8 +739,8 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
     <p class="hint" style="margin-top:0">
       <!-- 賞味期限が近い品目を優先する（v.195）。設定なので翌日も続き、リンクでも運ぶ -->
       <label class="use"><input type="checkbox" id="perishFirst" checked><b>賞味期限が近い品目を優先する</b></label>
-      <br><small>オンにすると、チェックの付いた品目のうち<b>消費期限のある10品目</b>
-      （ミックスサラダ・無脂肪ヨーグルト・サラダチキン・卵・低脂肪牛乳・全粒パン・豆腐・納豆・
+      <br><small>オンにすると、チェックの付いた品目のうち<b>消費期限のある11品目</b>
+      （キャベツミックス・ミックスサラダ・無脂肪ヨーグルト・サラダチキン・卵・低脂肪牛乳・全粒パン・豆腐・納豆・
       ほぐしサラダチキン・調整豆乳）を、自動計算が優先して使います。
       ふだんは自動で選ばない ほぐしサラダチキン・調整豆乳も、この日は候補になります。
       <b>食塩7.5g・飽和脂肪酸15gの線と、たんぱく質・エネルギーの帯は守ります</b>（その内側で、余裕よりも期限を優先します）。
@@ -881,7 +881,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
    ============================================================ */
 // 画面下部に表示するバージョン。内容を変えたらここを更新する。
 // 公開ページはブラウザにキャッシュされるため、表示中の版を見分けるための目印。
-const APP_VERSION = '2026-09-01.219';
+const APP_VERSION = '2026-09-01.220';
 
 /* ============================================================
    プロテインの製品情報。**製品を変えるときはこのブロックだけ直す。**
@@ -1086,6 +1086,17 @@ const FOODS = [
    price:53, p:0.65, unit:'皿', sat:0, salt:0, carbG:1.9, fiber:0.8, kcal:12, fat:0.1,
    slots:['s'], lock:true, home:true, homeMeal:true, homeBreakfast:true, first:true,
    autoBal:true, autoMax:3, even:true},
+  /* キャベツミックス（v.220・利用者の指定「こちらの方が安いので優先して利用」）。
+     1袋300gあたり 63kcal・P3.9・脂質0.6・炭水化物15.9・食塩0.03・飽和0.06・繊維5.7（利用者の提示値）。
+     **1単位＝1/4袋＝75g** なので、どの値も上の 1/4。
+     ミックスサラダ（0.5袋65g・53円＝0.82円/g）より**安い**（40円/75g＝0.53円/g）ので、
+     ミックスサラダのほうを `DEFAULT_OFF_IDS` に入れて初期値で外した。
+     **優先順位の仕組みは作らない**（v.218 のアーモンドと同じ考え方）。 */
+  {id:'cabbage', name:'キャベツミックス',     short:'キャベツミックス', weekShort:'キャベツ', note:'1/4袋 約1g',
+   ruleNote:'3食の日は食事ごとに分けます',
+   price:40, p:0.975, unit:'皿', sat:0.015, salt:0.0075, carbG:3.975, fiber:1.425, kcal:15.75, fat:0.15,
+   slots:['s'], lock:true, home:true, homeMeal:true, homeBreakfast:true, first:true,
+   autoBal:true, autoMax:3, even:true},
   // 1杯＝100g として数える（表示値が100gあたりのため）
   {id:'yogurt',  name:'無脂肪ヨーグルト',      short:'無脂肪ヨーグルト', weekShort:'ヨーグルト', note:'1杯100g 約4.6g',
    /* **ヨーグルトだけは `even` を付けない**（v.159）。
@@ -1141,7 +1152,7 @@ const FOODS = [
      炭水化物28.1g＝糖質24.0g＋食物繊維4.1g。食塩0.7gは候補のなかでは納豆と同じ重さ。 */
   {id:'bread',   name:'全粒パン',              short:'全粒パン',     weekShort:'全粒パン', note:'1枚 約5.8g',
    ruleNote:'全粒粉入り食パン（3枚入り）<br>1日3枚まで',
-   price:52, p:5.8, unit:'枚', sat:1.0, salt:0.7, carbG:28.1, fiber:4.1, kcal:154, fat:3.0,
+   price:47, p:5.8, unit:'枚', sat:1.0, salt:0.7, carbG:28.1, fiber:4.1, kcal:154, fat:3.0,
    slots:['s'], lock:true, home:true, autoFill:true, fillMax:3},
 
   /* 西友 みなさまのお墨付き オートミール 340g 398円。1食30gあたりの公表値。
@@ -1291,7 +1302,7 @@ const FIBER_TARGET = 22;
 /* ⑤の1食の中で品目を並べる順。関連するものを隣どうしに置くための順番で、
    栄養計算には影響しない。
    サラダ→ドレッシング→油（サラダ一式）、トマトジュース→乳製品、主菜、主食の順。 */
-const SCHED_ORDER = ['salad','dressing','olive','tomato','yogurt','milk','egg','tofu','natto',
+const SCHED_ORDER = ['salad','cabbage','dressing','olive','tomato','yogurt','milk','egg','tofu','natto',
                      'chicken','tuna','saba','saba_aji','saba_miso','katsuju'];
 const SCHED_RANK = (() => {
   const r = {};
@@ -1468,7 +1479,7 @@ const isAutoStatic = f => !!(f.autoFill || f.autoEnergy || f.autoFat || f.autoRi
    優先順位を下げる仕組みを新しく作るより確実で、食べたい日はチェックを入れるだけ。
    サバ缶は「不味いのでもう食べたくない」とのことで、型からも外した（下の `WEEKLY_PLAN`）。 */
 const DEFAULT_OFF_IDS = ['katsuju', 'chicken', 'chicken_hogushi', 'soymilk',
-                         'saba_aji', 'saba_miso', 'amaguri', 'almond'];
+                         'saba_aji', 'saba_miso', 'amaguri', 'almond', 'salad'];
 /* **一度「使わない」にした品目を「使う」へ戻すための一覧**（v.219）。
    `defaultOff()` は保存済みの外し方に**重ねるだけ**なので、
    v.218 で外したサバ缶を `DEFAULT_OFF_IDS` から消しても、
@@ -1482,8 +1493,12 @@ const defaultOff = () => Object.fromEntries(DEFAULT_OFF_IDS.map(id => [id, true]
    ロースかつ重・バナナ・トマトジュース・納豆（たれなし）・むき甘栗・自由入力の品目を外し、シリアルを足した。
    消費期限の欄（`foodExp`）もこの品目にだけ出る。
    **v.214 でシリアルを外して10品目にした**（利用者の指定「消費期限がない」）。 */
-const PERISH_IDS = ['salad', 'yogurt', 'chicken', 'egg', 'milk', 'bread',
+const PERISH_IDS = ['salad', 'cabbage', 'yogurt', 'chicken', 'egg', 'milk', 'bread',
                     'tofu', 'natto', 'chicken_hogushi', 'soymilk'];
+/* **サラダの枠**（v.220）。先に食べる生野菜で、オリーブオイルとドレッシングの置き場所になる。
+   油のガード（`balanceQuantities`）と、サラダ一式を同じ食事へ寄せる処理（`distributeFoods`）が見る。
+   **どちらか一方しか使わない日でも成立させるため、id をべた書きせずここを通すこと。** */
+const SALAD_IDS = ['salad', 'cabbage'];
 /* 保存やリンクに、期限の品目でなくなった品目の日付が残っていたら捨てる（v.214。シリアルの日付など） */
 const keepPerishExp = o => { const r = {}; Object.keys(o || {}).forEach(id => { if(PERISH_IDS.includes(id)) r[id] = o[id]; }); return r; };
 const isPerish  = f => !!f && PERISH_IDS.includes(f.id);
@@ -1536,7 +1551,7 @@ const FOOD_CATS = [
   ['タンパク質（肉・魚・卵・大豆）', ['egg', 'chicken', 'chicken_hogushi', 'saba', 'saba_aji', 'saba_miso',
                                   'tuna', 'tofu', 'natto', 'natto_plain']],
   ['乳製品・飲料', ['milk', 'yogurt', 'soymilk', 'tomato']],
-  ['野菜・果物・ナッツ', ['banana', 'salad', 'amaguri', 'almond']],
+  ['野菜・果物・ナッツ', ['banana', 'salad', 'cabbage', 'amaguri', 'almond']],
   ['調味料・油類', ['olive', 'dressing']]
 ];
 (() => {
@@ -2222,7 +2237,7 @@ function setAutoOverride(id, on){
 /* ============================================================
    自動計算（DOMに触らない純粋な計算）
 
-   ③の数量のうち、isAuto の品目（ご飯・店の無料ご飯・オリーブオイル・ミックスサラダ・
+   ③の数量のうち、isAuto の品目（ご飯・店の無料ご飯・オリーブオイル・キャベツミックス・ミックスサラダ・
    たんぱく質の候補4つ・卵・バナナ）は、その日の状態から自動で決める。
    **栄養素ごとに担当を決めて順番に埋めるのではなく、組み合わせをまとめて探す**
    （v.144。詳しくは下の balanceQuantities のコメント）。
@@ -2402,7 +2417,7 @@ function makeScore(st0, ex, ids, satCap, perish){
   const memo = new Map();
   const calc1 = q => {
     // サラダのない日は油の置き場所が無い
-    if(oil && (q[oil.id] || 0) > 0 && Math.round(q.salad || 0) <= 0) return NG(q[oil.id] / 10);
+    if(oil && (q[oil.id] || 0) > 0 && SALAD_IDS.every(id => Math.round(q[id] || 0) <= 0)) return NG(q[oil.id] / 10);
     const st   = withFoods(st0, q);
     // 期限優先の日は納豆（たれなし）も候補になるので、納豆と合わせて上限を見る
     if(perish){
@@ -3562,7 +3577,7 @@ function distributeFoods(st, mealTargets, planIds, trained){
      自宅で朝食をとる日に、サラダが昼・夕、ドレッシングが朝、と離れるのを防ぐ。 */
   (() => {
     const COND = ['olive', 'dressing'];
-    const saladAt = ORDER.filter(sl => bins[sl].items.some(u => u.key === 'salad'));
+    const saladAt = ORDER.filter(sl => bins[sl].items.some(u => SALAD_IDS.indexOf(u.key) >= 0));
     if(!saladAt.length) return;
     COND.forEach(id => {
       // サラダのない食事に入ってしまった分を集める
@@ -4855,7 +4870,7 @@ function renderTips(st, ex, target, lack, food, sv, toFoodG, capBinds, floor, pl
   const fb = calcFiber(st, sv);
   tips.push(['', `<b>② 食べる順番で血糖値を抑える。</b>丼ものはご飯の量が多く、血糖値が急に上がりやすい食事です。` +
     `<b>野菜 → おかず → ご飯</b>の順で食べるとインクレチンが出て、血糖値の急上昇（血糖値スパイク）と内臓脂肪の蓄積を抑えられます。` +
-    `自宅の食事はミックスサラダを先に。外食では野菜を持ち込めないので、みそ汁の具・卵・肉から先に食べてご飯を最後に回してください。`]);
+    `自宅の食事は生野菜（キャベツミックス・ミックスサラダ）を先に。外食では野菜を持ち込めないので、みそ汁の具・卵・肉から先に食べてご飯を最後に回してください。`]);
   tips.push(['', `<b>③ 食物繊維は今日 ${fb.total}g（目標${FIBER_TARGET}g以上）。</b>` +
     (fb.total >= FIBER_TARGET
       ? `食事だけで足りているので、難消化性デキストリンを足す必要はありません。摂りすぎると腹部膨満や下痢の原因になります。`
@@ -5113,7 +5128,7 @@ const storageOk = (() => {
 })();
 // 入力欄の既定値を変更したら上げる。番号が違う保存データでは、
 // 下記の欄だけ復元せず新しい既定値に戻す（体重や食事回数などの他の設定は保持）。
-const DEFAULTS_VER = 23;
+const DEFAULTS_VER = 24;
 // v6：体重の初期値を 75kg → 74kg に変更。
 // 次に既定値を変えるときは、実際に変えた欄だけをこの一覧に残すこと
 // （体重を入れたままにすると、以後の更新で入力済みの体重まで戻ってしまう）。
@@ -5169,6 +5184,11 @@ const DEFAULTS_VER = 23;
 // v21：食事の時刻を 朝05:00・昼11:00・夕18:00 に、
 //      「1日2回まで摂る」「運動しなかった日も摂る」を初期値オフにした（利用者の指定）。
 //      **変えた欄だけを入れる**。チェックは RESET_IDS では扱えないので load() の staleEx が戻す。
+// v24：キャベツミックスを足し、ミックスサラダを初期値で「使わない」にした（安いほうを優先）。
+//      入力欄の既定値は変えていないので RESET_IDS は空のまま。
+//      **`FORCE_ON_IDS` は ['saba'] のまま残してある** — v22 のまま来た端末（iPhone のホーム画面の
+//      アプリを開いていない等）が v24 へ飛んだときに、サバ缶が黙って型から抜けるのを防ぐため。
+//      **v25 では空にすること**（v23 以降を見た端末で、自分で外したサバ缶が毎回戻ってしまう）。
 // v23：月・木の2日だけサバ缶を型に戻した。**v22 で外したサバ缶を「使う」へ戻す必要がある**ので、
 //      `FORCE_ON_IDS` を足して load() の staleEx で `foodOff` から消す（重ねるだけでは戻らない）。
 //      入力欄の既定値は変えていないので RESET_IDS は空のまま。
@@ -5270,6 +5290,7 @@ const GRAM = {
   dressing:15,       // 大さじ1
   olive:4,           // 小さじ1
   salad:65,          // 0.5袋
+  cabbage:75,        // 1/4袋（1袋300g）
   yogurt:100,        // 1杯100g
   milk:206,          // 200ml
   bread:60,          // 6枚切り1枚
@@ -5311,6 +5332,11 @@ const GRAM_PER_SPOON = r1(PROTEIN.scoopG + PROTEIN.waterMl / PER_SERVE);
        製品100gを鶏むね100gとして数えると2〜3割の過大になる
      - **加熱による水溶性ビタミンの損失は見込んでいない**ので、B群はやや高めに出る
      - ミックスサラダは キャベツ8：にんじん1：紫キャベツ1 と**仮定**した構成比
+     - **キャベツミックスは キャベツ9：紫キャベツ1 と仮定**（v.220）。
+       商品の表示値が 八訂のキャベツ（結球葉・生）とほぼ一致するので、紫キャベツの割合は小さい —
+       **食物繊維 1.9g/100g**（キャベツ1.8・紫2.8 → 約1割）、
+       **たんぱく質 1.3g/100g**（キャベツ1.2・紫2.0 → 約1.2割）から1割と置いた。
+       にんじんが入らないぶん、ミックスサラダよりビタミンEがわずかに低い
    ------------------------------------------------------------ */
 const MICRO_KEYS = ['ca','fe','zn','mg','vd','ve','b1','b2','b6','b12','fol'];
 // 日本人の食事摂取基準（2025年版）・50〜64歳男性
@@ -5356,6 +5382,7 @@ const MICRO = {
   bread: {ca:8.4, fe:0.7, zn:0.24, mg:30.6, ve:0.48, b1:0.102, b2:0.042, b6:0.078, fol:29.4},
   dressing: {ca:1.5, fe:0.045, zn:0.03, mg:5.1, b1:0.003, b2:0.004, b6:0.006, fol:0.9},
   salad: {ca:26.0, fe:0.201, zn:0.085, mg:8.71, ve:0.091, b1:0.028, b2:0.019, b6:0.07, fol:39.6},
+  cabbage: {ca:31.35, fe:0.24, zn:0.09, mg:10.43, ve:0.075, b1:0.032, b2:0.023, b6:0.082, fol:48.9},
   chicken: {ca:3.59, fe:0.269, zn:0.628, mg:26.0, vd:0.09, ve:0.269, b1:0.09, b2:0.099, b6:0.574, b12:0.179, fol:11.7},
   chicken_hogushi: {ca:3.38, fe:0.254, zn:0.592, mg:24.5, vd:0.085, ve:0.254, b1:0.085, b2:0.093, b6:0.541, b12:0.169, fol:11.0},
   /* ------------------------------------------------------------
@@ -5969,7 +5996,7 @@ function renderWeekEnergy(st, sc){
 }
 
 // 1週間の型の「追加」列に並べる順番。折り返しは列幅に任せる
-const WEEK_EXTRA_ORDER = ['banana', 'tomato', 'salad', 'dressing'];
+const WEEK_EXTRA_ORDER = ['banana', 'tomato', 'salad', 'cabbage', 'dressing'];
 
 // 毎日の初期値。
 //   autoPerMeal（ご飯）… 食事回数と同じ数
