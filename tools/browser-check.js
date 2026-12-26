@@ -47,6 +47,7 @@
      15 エネルギーが必要量を ENERGY_BAD 以上下回る日は、④が「足りない」と出していること
      16 ④のプルダウン3つが効くこと（input+change で操作して状態が変わるか。v.183）
      17 ⑤でご飯のある食事におかずがあること。無いなら⑤がその食事を名指して警告していること（v.193）
+     18 ②の時刻欄が、①で抜く食事のぶんだけ出ていないこと（v.224）
 
    振っている状態（v.168で追加）
      ・品目の「使う／使わない」を無作為に外す（3割。5%は「すべて外す」に近い状態）
@@ -442,6 +443,14 @@ function checkOne(c, fail){
         fail(`${meal}がご飯だけでおかずが無いのに、⑤が警告していません：${txt.trim().slice(0, 60)}`);
     });
   }
+
+  /* 18. ②の時刻欄は、①で抜く食事のぶんだけ出ないこと（v.224）。
+     `hidden` 属性だけでなく実際の display を見る（.row の display:flex が hidden に勝つため）。 */
+  [['rowBreakfast', '2b', '朝食'], ['rowLunch', '2l', '昼食']].forEach(([id, skipVal, name]) => {
+    const shown = getComputedStyle($$(id)).display !== 'none';
+    if(shown === (c.meals === skipVal))
+      fail(`②の${name}の時刻欄が${shown ? '出ています' : '出ていません'}（食事回数 ${c.meals}）`);
+  });
 
   /* 16. ④のプルダウンが3つとも効くこと（v.183）。
          **`<select>` は `input` → `change` の順に2つイベントを投げる。**
