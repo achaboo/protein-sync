@@ -165,6 +165,7 @@ input[type=checkbox]:focus-visible{outline:2px solid #bfd7ff;outline-offset:2px}
   display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);
 }
 .row:last-child{border-bottom:none}
+.warnbox[hidden]{display:none}  /* .warnbox の display:block が hidden に勝つため。保存エラーの注意欄（storeNote）が、空の赤い枠として常に出ていた（v.228） */
 .row[hidden]{display:none}      /* .row の display:flex が hidden に勝ってしまうため（v.224） */
 .row .name{flex:1 1 auto;min-width:0}
 .row .name > b{display:block;font-size:.93rem;font-weight:600}   /* 直接の子だけ。小文字注記の中の <b> は行を分けない */
@@ -880,7 +881,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
    ============================================================ */
 // 画面下部に表示するバージョン。内容を変えたらここを更新する。
 // 公開ページはブラウザにキャッシュされるため、表示中の版を見分けるための目印。
-const APP_VERSION = '2026-09-01.227';
+const APP_VERSION = '2026-09-01.228';
 
 /* ============================================================
    プロテインの製品情報。**製品を変えるときはこのブロックだけ直す。**
@@ -1045,7 +1046,7 @@ const FOODS = [
    ruleNote:'1週間の型からは外しています<br>（食べる日は手で1を入れてください）', price:465, p:14.4, unit:'食', sat:7.1, salt:2.3, carbG:88.1, fiber:3.9, kcal:576, fat:18.6, slots:['d'], lock:true, slot:'d', fixedMenu:true, carb:true},
   {id:'nk_oyako',     shop:'なか卯',  name:'親子丼（並）',         short:'親子丼',
    weekName:'なか卯<br>親子丼', note:'1食 約30g（卵1個ぶん）',
-   ruleNote:'木曜の夕食（外食の日）', price:450, p:30, unit:'食', sat:4.8, salt:3.0, carbG:99.7, fiber:4.4, kcal:673, fat:16.5, slots:['d'], lock:true, slot:'d', fixedMenu:true, carb:true, eggs:1},
+   ruleNote:'1週間の型からは外しています<br>（食べる日は手で1を入れてください）', price:450, p:30, unit:'食', sat:4.8, salt:3.0, carbG:99.7, fiber:4.4, kcal:673, fat:16.5, slots:['d'], lock:true, slot:'d', fixedMenu:true, carb:true, eggs:1},
   {id:'katsuju',  name:'ロースかつ重',          short:'ロースかつ重', note:'1食 約24.7g（卵1個ぶん）',
    price:299, p:24.7, unit:'食', sat:9.5, salt:3.4, carbG:82, fiber:3.5, kcal:723, fat:32,
    slots:['s'], lock:true, home:true, carb:true, eggs:1},
@@ -1114,7 +1115,7 @@ const FOODS = [
    price:27, ruleNote:'1日2個まで<br>（メニューに含まれる卵も数える）', p:6, unit:'個', sat:1.6, salt:0.2, carbG:0.2, fiber:0, kcal:71, fat:5.2,
    slots:['s'], lock:true, home:true, max:2, autoBal:true, autoMax:2},
   {id:'saba',    name:'サバ缶',                short:'サバ缶',       note:'1缶 約31.7g',
-   ruleNote:'（DHA+EPA 約2,850mg）<br>自宅で夕食をとる日の主菜（週6缶）',
+   ruleNote:'（DHA+EPA 約2,850mg）<br>1週間の型では月・木の夕食（週2缶）',
    price:301, p:31.7, unit:'缶', sat:4.2, salt:1.7, carbG:1.5, fiber:0, kcal:268, fat:15.0,
    slots:['s'], lock:true, slot:'d', home:true, homeMeal:true, fixedMenu:true},
   {id:'saba_aji', name:'サバ缶（味付）',        short:'サバ缶（味付）', note:'1缶 約32.3g',
@@ -5138,29 +5139,34 @@ function updateLive(){
       `休養日に食事だけでは届かないとき（回復期など）はオンにしてください。`;
 
   // 食事合計
-  // 毎日の品目と、曜日ごとの型
-  // 卵はメニューに含まれる分を差し引くので、固定の個数ではなく上限で書く
-  const nameQty  = f => `${f.short}（${f.autoDaily}${f.unit}）`;
-  const postDay  = FOODS.filter(f => f.autoDaily && f.post).map(nameQty);
-  const snackDay = FOODS.filter(f => f.autoDaily && f.home).map(nameQty);
-  const homeDay = homeDinnerDay(st);
+  /* 1週間の型の説明（v.228 で今の型に合わせて書き直した）。
+     v.217 までの「サバ缶＋ご飯／外食は木曜の1日だけ」がべた書きで残り、すぐ下の表と食い違っていた。
+     **曜日・食数・候補の品目名は `dayPlan` と `FOODS` から作る**（型や「使う」を変えても古くならないように）。 */
+  const everyDay = FOODS.filter(f => f.autoDaily && f.home && foodUse(f.id))
+    .map(f => `${f.short}（${f.autoDaily}${f.unit}）`);
+  const planOf   = WEEK_LABEL.map((_, i) => dayPlan(i, st.skip));
+  const bowls    = planOf[todayIdx()].sk_mazenokke_oo || 0;
+  const sabaDays = WEEK_LABEL.filter((_, i) => planOf[i].saba);
+  const bal      = foodById('banana');
+  const cands    = FOODS.filter(f => isAuto(f) && !f.autoRice && !f.autoFat && !f.autoEnergy && !f.post && foodUse(f.id))
+    .map(f => f.short);
   $('dailyNote').innerHTML =
-    `<b>骨格は「サバ缶＋ご飯＋${PROTEIN.name}」、外食は木曜の1日だけ</b>です（下表）。曜日に応じて毎日自動で入ります。` +
-    (postDay.length  ? `<br><b>毎日（運動直後）：</b>${postDay.join('・')}` : '') +
-    (snackDay.length ? `<br><b>毎日（間食）：</b>${snackDay.join('・')}` : '') +
-    `<br><b>ご飯とオリーブオイルは曜日で固定しません。</b>ご飯はその日のエネルギーの不足から0〜6杯（0〜3合）、` +
-    `オリーブオイルは脂質が総エネルギーの20%に届くまで0〜7さじ（0〜28g）を自動で決めます。` +
-    `残るたんぱく質は 無脂肪ヨーグルト／納豆／ツナ缶／サラダチキン から自動で選びます。` +
-    `<br><b>外食は木曜の1日だけ</b>（朝：吉野家 ハムエッグ納豆定食／夕：なか卯 親子丼）。` +
-    `残り6日の朝食はすき家 まぜのっけ朝食、夕食は自宅のサバ缶です（週6缶）。` +
-    `<br><b>牛丼・牛めし・豚丼は型から外しました。</b>飽和脂肪酸が7.1〜11.6g/食と重いわりに` +
-    `たんぱく質が14.4〜21.7g/食しか入らないためです（食材の一覧には残してあるので、` +
-    `食べる日は手で <b>1</b> を入れてください）。` +
-    `<br><b>卵は型では追加しません。</b>まぜのっけ朝食・ハムエッグ納豆定食・親子丼に1個ぶん含まれるので、` +
-    `LDL対策としてそれ以上は足していません（食べたい日は手で入れれば1日2個まで入ります）。` +
-    (homeDay
-      ? `<br><small><b>今日は自宅の夕食です。</b>サバ缶とご飯は⑤の「夕食」の行に出ます。</small>`
-      : `<br><small>今日は外食の夕食です。自宅の食材は昼食（3食の日）か間食（2食の日）にまとめます。</small>`);
+    `<b>骨格は「すき家 まぜのっけ朝食（大盛）${bowls}食＋自宅の夕食」</b>で、毎日自動で入ります（下表）。` +
+    (st.skip === 'l' ? `昼食を抜く設定なので、大盛は朝食の1食だけです。`
+     : st.skip === 'b' ? `朝食を抜く設定なので、大盛は昼食の1食だけです。`
+     : `朝食と昼食に1食ずつです（下表では「朝食」の列に2食ぶんをまとめています）。`) +
+    `<br><b>サバ缶は${sabaDays.join('・')}の夕食だけ</b>です（週${sabaDays.length}缶）。ビタミンDとB12を補うために入れています。` +
+    (everyDay.length ? `<br><b>毎日：</b>${everyDay.join('・')}` : '') +
+    `<br><b>残りは曜日で固定せず、その日の不足から自動で決めます。</b>` +
+    `ご飯は自宅の食事1回につき2杯（1合）まで、オリーブオイルは0〜7さじ（0〜28g）、` +
+    `${bal.short}は0〜${bal.autoMax}本（運動した日は1本以上）です。` +
+    (cands.length ? `ほかは、③で「使う」にしている ${cands.join('／')} から選びます（下表は「使わない」にした品目も含めた目安です）。` : '') +
+    `<br><b>ほかの店のメニュー（牛丼・親子丼・定食など）は型に入れていません。</b>` +
+    `食べる日は③で <b>1</b> を入れてください。牛丼・牛めし・豚丼は飽和脂肪酸が7.1〜11.6g/食と重いわりに、` +
+    `たんぱく質が14.4〜21.7g/食しか入りません。` +
+    `<br><b>卵は1日2個まで</b>で、まぜのっけ朝食の卵（1食に1個）も数えます。` +
+    (bowls >= 2 ? `大盛2食で2個に届くので、型では足しません。` : `大盛1食の日は、自動計算があと1個まで足すことがあります。`) +
+    `<br><small>自宅の食材をどの食事で食べるかは、⑤に出ます。</small>`;
 
   // 1週間の型：曜日 × 朝食 / 夕食 / 追加するもの と、各日の栄養
   // ご飯・オリーブオイル・たんぱく質の候補は自動計算なので、実際に決まる数量を出す。
@@ -5314,7 +5320,8 @@ const DAILY_IDS = () => FOODS.map(f => 'f_' + f.id)
 // 1週間の型（固定メニュー）。曜日ごとに 朝食・夕食・追加するもの を決めておく。
 //   バナナ（運動直後）とトマトジュース（間食）は毎日1つずつ。
 const WEEK_LABEL = ['日','月','火','水','木','金','土'];
-/* 骨格は「サバ缶＋ご飯＋納豆（自動）＋プロテイン」。
+/* **ここは v.188 までの型の記録**（いまの型は次のコメントと `WEEKLY_PLAN`）。
+   骨格は「サバ缶＋ご飯＋納豆（自動）＋プロテイン」。
    牛丼・牛めし・豚丼は飽和脂肪酸が 7.1〜11.6g/食と重く、たんぱく質は 14.4〜21.7g/食しか
    入らないため、標準の型からは外して自由選択メニューにしている（FOODS には残してある）。
    外食は木曜の1日にまとめる（朝：吉野家 ハムエッグ納豆定食 24.1g・飽和4.2g・468円／
