@@ -880,7 +880,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
    ============================================================ */
 // 画面下部に表示するバージョン。内容を変えたらここを更新する。
 // 公開ページはブラウザにキャッシュされるため、表示中の版を見分けるための目印。
-const APP_VERSION = '2026-09-01.226';
+const APP_VERSION = '2026-09-01.227';
 
 /* ============================================================
    プロテインの製品情報。**製品を変えるときはこのブロックだけ直す。**
@@ -3629,23 +3629,32 @@ function distributeFoods(st, mealTargets, planIds, trained){
      朝食を抜いて昼食を店で食べる日は、自宅の食材が全部夕食に入り、83g・1.9kg になっていた。
      **まるごと間食へ移すと重い食事が入れ替わるだけ**なので、たんぱく質と重さの両方が
      夕食と半々に近づく分け方を総当たりで選ぶ。**数量は変えない**（③の献立も1日の合計も同じ）。
+     昼食を抜く日は逆に間食へ寄っていた（74.4g・1,492g／夕食14g・417g）ので、同じ分け方にした（v.227）。
      夕食に残すもの：`homeMeal` の品目（ご飯・油・サラダ・サバ缶）。
      夕食にご飯があるときは、おかずを1つは残す（v.193 の約束）。 */
   let snackSplit = false;      // bins に直接持たせない（下で Object.values(bins) を回すため、最後に付ける）
-  if(shopLunchOnly(st) && homeDinnerDay(st)){
+  if(splitDay(st)){
     const byKey = new Map();
-    bins.d.items.forEach(u => {
-      const f = foodById(u.key);
-      if(!f || !f.home || f.homeMeal || u.isOther) return;
+    const canMove = u => { const f = foodById(u.key); return !!f && f.home && !f.homeMeal && !u.isOther; };
+    const pool = bins.d.items.concat(bins.s.items).filter(canMove);
+    pool.forEach(u => {
       if(!byKey.has(u.key)) byKey.set(u.key, []);
       byKey.get(u.key).push(u);
     });
     // 粒で数えるアーモンドは分けずに1かたまりで動かす（組み合わせを増やさないため）
     const groups = [...byKey.values()].map(us => ({us, step: us[0].key === 'almond' ? us.length : 1}));
+    // 手で多く入れた日に組み合わせが増えすぎないよう、たんぱく質の少ない品目から1かたまりにする
+    const combos = () => groups.reduce((a, x) => a * (x.us.length / x.step + 1), 1);
+    groups.slice().sort((a, b) => a.us.length * a.us[0].g - b.us.length * b.us[0].g)
+      .forEach(x => { if(combos() > 20000) x.step = x.us.length; });
+    // 動かさない品目（夕食に残すもの・間食に決まっているもの）
+    const keepD = bins.d.items.filter(u => !canMove(u)), keepS = bins.s.items.filter(u => !canMove(u));
+    const gOf   = us => us.reduce((a, u) => a + (GRAM[u.key] || 0), 0);
+    const pOf   = us => us.reduce((a, u) => a + u.g, 0);
     const isOk   = u => OKAZU_IDS.includes(u.key);
     const rice   = bins.d.items.some(u => u.key === 'rice');
-    const okAll  = bins.d.items.filter(isOk).length + bins.d.adds.filter(isOk).length;
-    const pAll   = bins.d.total + bins.d.addTotal, gAll = binGram(bins.d);
+    const okAll  = keepD.concat(pool, bins.d.adds).filter(isOk).length;
+    const pAll   = pOf(keepD.concat(pool, keepS, bins.d.adds)), gAll = gOf(keepD.concat(pool, keepS, bins.d.adds));
     let best = null, bestScore = Infinity;
     const walk = (i, take, p, g, ok, cut) => {
       if(i === groups.length){
@@ -3660,13 +3669,13 @@ function distributeFoods(st, mealTargets, planIds, trained){
         walk(i + 1, take.concat(n), p + n * u.g, g + n * (GRAM[u.key] || 0),
              ok + (isOk(u) ? n : 0), cut + (n > 0 && n < us.length ? 1 : 0));
     };
-    walk(0, [], 0, 0, 0, 0);
+    walk(0, [], pOf(keepS), gOf(keepS), 0, 0);
     if(best){
       const moved = new Set();
       groups.forEach(({us}, i) => us.slice(0, best[i]).forEach(u => moved.add(u)));
-      bins.d.items = bins.d.items.filter(u => !moved.has(u));
-      bins.d.total = r1(bins.d.items.reduce((a, u) => a + u.g, 0));
-      moved.forEach(u => put('s', u));
+      bins.d.items = keepD.concat(pool.filter(u => !moved.has(u)));
+      bins.s.items = keepS.concat(pool.filter(u => moved.has(u)));
+      ['d', 's'].forEach(k => { bins[k].total = r1(pOf(bins[k].items)); });
       snackSplit = true;
     }
   }
@@ -3817,7 +3826,10 @@ function renderSchedule(st, ex, target, sv, plan, dayCovered, dayMet){
   // 自宅の食材（納豆・卵・トマトジュース）は外食に持ち込めないので「間食」でまとめて摂る。
   // その分は食事の枠から差し引いてから 朝／昼／晩 に配分する。
   // 自宅で夕食をとる日のサバ缶とご飯は夕食の枠に入るので、ここでは差し引かない。
-  const snackG  = r1(FOODS.reduce((a, f) => a + snackQty(f, st) * f.p, 0));
+  // 夕食と分け合う日は、分けたあとで夕食の目安から引く（v.227）。先に引くと店の朝食の目安まで
+  // 縮んで、中身が19gなのに目安14gと出ていた
+  const snackG  = splitDay(st) && !homeBreakfastDay(st) ? 0
+                : r1(FOODS.reduce((a, f) => a + snackQty(f, st) * f.p, 0));
   /* 食事で摂るべき量 = 目標 − プロテイン − 間食。これを各食事へ割り振る。
      以前は 朝30%/昼35%/晩35% の割合で分け、1食40gで頭打ちにしていたが、
      たんぱく質は割合ではなくgで見るほうが実態に合う（1食 体重×0.4g が目安）。 */
@@ -3868,7 +3880,7 @@ function renderSchedule(st, ex, target, sv, plan, dayCovered, dayMet){
   // 「③ 今日の食事」の入力を朝・昼・晩へ自動配分
   const bins  = distributeFoods(st, {b:mBreak, l:mLunch, d:mDinner, p:0, s:0}, plan, trained);
   // 夕食から間食へ分けたぶんは、夕食の目安から引く（v.226）
-  if(bins.snackSplit) mDinner = Math.max(0, Math.round(mDinner - bins.s.total));
+  if(bins.snackSplit) mDinner = Math.max(0, Math.round(mDinner + snackG - bins.s.total));
   const empty = !bins.b.items.length && !bins.l.items.length && !bins.d.items.length;
 
   /* ---- 時刻の組み立て ----------------------------------------------------
@@ -4140,7 +4152,7 @@ function renderSchedule(st, ex, target, sv, plan, dayCovered, dayMet){
       `<b>${snack.bin.label}</b>` +
       (detail
         ? `<br><small>` + (bins.snackSplit
-            ? `昼食は店で食べるので、自宅の食材を夕食と分けています（夕食だけが重くならないように）。`
+            ? `自宅の食材を夕食と分けています（どちらかだけが重くならないように）。`
             : `${FOODS.filter(f => inSnack(f, st)).map(f => f.short).join('・')}は外食に持ち込めないため、この時間にまとめて摂ります。`) +
           (snack.span
             ? `${snack.from}から${snack.to}まで${snack.span}時間空くので、その中間に置いています。`
@@ -4255,8 +4267,9 @@ function renderSchedule(st, ex, target, sv, plan, dayCovered, dayMet){
           '朝食<br><small>（抜く）</small>',
           '—',
           `朝食を摂らない設定のため、この枠には配分していません。` +
-          `前夜の夕食から昼食まで長時間たんぱく質が入らないので、` +
-          `<b>${trained ? '運動直後' : '起床後'}の${PROTEIN.name}が実質的な朝の補給</b>になります。ここは抜かないでください。`
+          // 粉が0杯の日は出さない（v.227。飲まないものを「抜かないで」と書いていた）
+          (dosed ? `前夜の夕食から昼食まで長時間たんぱく質が入らないので、` +
+          `<b>${trained ? '運動直後' : '起床後'}の${PROTEIN.name}が実質的な朝の補給</b>になります。ここは抜かないでください。` : '')
         ]
       : [
           `<span class="nw">朝食${timeLabel('b')}</span>`,
@@ -4529,6 +4542,8 @@ const homeMealDay = (slot, st) =>
 /* 朝食を抜き、昼食を店で食べる日（v.226）。自宅の食材の行き場が夕食しか無くなるので、
    夕食も自宅なら、昼食と夕食のあいだの「間食」と夕食に分ける（`distributeFoods` の後半）。 */
 const shopLunchOnly = st => st.skip === 'b' && !homeMealDay('l', st);
+/* 「間食」と夕食を半々に近づける日（v.226。v.227 で昼食を抜く日にも広げた）。夕食が自宅の2食の日。 */
+const splitDay = st => homeMealDay('d', st) && (st.skip === 'l' || shopLunchOnly(st));
 const homeBreakfastDay = st => homeMealDay('b', st);
 const homeDinnerDay    = st => homeMealDay('d', st);
 
@@ -5075,11 +5090,12 @@ function updateLive(){
   $('clearDinner').hidden    = !$('dinnerTime').value;
   refreshMealTimes(st);
   $('dinnerNote').innerHTML = ($('dinnerTime').value || '')
-    ? `夕食をこの時刻に置きます。` + (st.skip === 'l'
+    ? `夕食をこの時刻に置きます。` + (splitDay(st)
+        ? `${st.skip === 'l' ? '朝食' : '昼食'}との中間に「間食」の行を出して、自宅の食材を夕食と分けます。`
+        : st.skip === 'l'
         ? `朝食から5時間以上空く場合は、その中間に「間食」の行を出して` +
           `納豆などを回します（たんぱく質が入らない時間を作らないため）。`
-        : shopLunchOnly(st)
-        ? `昼食を店で食べる日は、昼食との中間に「間食」の行を出して、自宅の食材を夕食と分けます。` : '')
+        : '')
     : `空欄のときは基本の間隔（${st.skip === 'l' ? '朝食の8時間後' : '昼食の4時間後'}）で置きます。`;
 
   // プロテインを1日2回まで

@@ -49,7 +49,8 @@
      17 ⑤でご飯のある食事におかずがあること。無いなら⑤がその食事を名指して警告していること（v.193）
      18 ②の時刻欄が、①で抜く食事のぶんだけ出ていないこと（v.224）
      19 2食の日は型の大盛が1食で、それを食べる枠を自宅の食事と数えないこと（v.225）
-     20 朝食を抜く日は自宅の食材が「間食」と夕食に分かれ、数量が③と合うこと（v.226）
+     20 夕食が自宅の2食の日は、自宅の食材が「間食」と夕食に分かれ、数量が③と合うこと（v.226・v.227）
+     21 粉0杯の日に、⑤が「実質的な朝の補給」と書かないこと（v.227）
 
    振っている状態（v.168で追加）
      ・品目の「使う／使わない」を無作為に外す（3割。5%は「すべて外す」に近い状態）
@@ -462,14 +463,25 @@ function checkOne(c, fail){
   if(oo && c.meals === '2b' && homeMealsOf(st).indexOf('l') >= 0)
     fail('朝食を抜く日に大盛を昼食で食べるのに、昼食を自宅の食事と数えています');
 
-  /* 20. 朝食を抜き昼食を店で食べる日は、自宅の食材が「間食」と夕食に分かれ、
+  // 21. 粉が0杯の日に「Bproが実質的な朝の補給」と書かないこと（v.227）
+  if(!(sv.spoons > 0) && /実質的な朝の補給/.test(schedTxt))
+    fail('⑤が、粉0杯の日に「実質的な朝の補給」と書いています');
+
+  /* 20. 2食で夕食が自宅の日は、自宅の食材が「間食」と夕食に分かれ、
          分けても数量が増減しないこと（v.226）。 */
-  if(shopLunchOnly(st) && homeDinnerDay(st) && !plan.length){
+  if(splitDay(st) && !plan.length){
     const mv = FOODS.filter(f => f.home && !f.homeMeal && !f.custom && (st.foods[f.id] || 0) > 0);
     const rx = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const units = mv.reduce((a, f) => a + (f.id === 'almond' ? 1 : Math.round(st.foods[f.id])), 0);
     if(units >= 2 && !rows.some(tr => /^\s*間食/.test(tr.textContent)))
-      fail(`朝食を抜く日に「間食」の行がありません（分けられる品目 ${units}）`);
+      fail(`2食の日に「間食」の行がありません（分けられる品目 ${units}）`);
+    // 全部が間食に寄っていないこと（夕食に残すご飯などより、間食が40g以上多いのに1つも夕食へ分けていない）
+    const snackTr = rows.find(tr => /^\s*間食/.test(tr.textContent));
+    const snackP  = snackTr ? parseFloat(snackTr.querySelector('.amt').textContent) : 0;
+    const mvP     = mv.reduce((a, f) => a + Math.round(st.foods[f.id]) * f.p, 0);
+    const keepP   = FOODS.filter(f => f.home && f.homeMeal).reduce((a, f) => a + Math.round(st.foods[f.id] || 0) * f.p, 0);
+    if(units >= 2 && homeMealsOf(st).length === 1 && snackP >= mvP - 0.2 && mvP - keepP > 40)
+      fail(`自宅の食材が全部「間食」に寄っています（間食 ${snackP}g／夕食に残る品目 ${r1(keepP)}g）`);
     mv.forEach(f => {
       let n = 0;
       rows.forEach(tr => { for(const m of tr.textContent.matchAll(new RegExp('(?:^|[\\s＋。）g：])' + rx(f.short) + ' (\\d+)' + rx(f.unit), 'g'))) n += +m[1]; });
