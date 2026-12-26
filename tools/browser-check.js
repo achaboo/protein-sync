@@ -49,6 +49,7 @@
      17 ⑤でご飯のある食事におかずがあること。無いなら⑤がその食事を名指して警告していること（v.193）
      18 ②の時刻欄が、①で抜く食事のぶんだけ出ていないこと（v.224）
      19 2食の日は型の大盛が1食で、それを食べる枠を自宅の食事と数えないこと（v.225）
+     20 朝食を抜く日は自宅の食材が「間食」と夕食に分かれ、数量が③と合うこと（v.226）
 
    振っている状態（v.168で追加）
      ・品目の「使う／使わない」を無作為に外す（3割。5%は「すべて外す」に近い状態）
@@ -460,6 +461,22 @@ function checkOne(c, fail){
     fail(`大盛が ${st.foods.sk_mazenokke_oo}食です（食事回数 ${c.meals} なら ${oo}食）`);
   if(oo && c.meals === '2b' && homeMealsOf(st).indexOf('l') >= 0)
     fail('朝食を抜く日に大盛を昼食で食べるのに、昼食を自宅の食事と数えています');
+
+  /* 20. 朝食を抜き昼食を店で食べる日は、自宅の食材が「間食」と夕食に分かれ、
+         分けても数量が増減しないこと（v.226）。 */
+  if(shopLunchOnly(st) && homeDinnerDay(st) && !plan.length){
+    const mv = FOODS.filter(f => f.home && !f.homeMeal && !f.custom && (st.foods[f.id] || 0) > 0);
+    const rx = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const units = mv.reduce((a, f) => a + (f.id === 'almond' ? 1 : Math.round(st.foods[f.id])), 0);
+    if(units >= 2 && !rows.some(tr => /^\s*間食/.test(tr.textContent)))
+      fail(`朝食を抜く日に「間食」の行がありません（分けられる品目 ${units}）`);
+    mv.forEach(f => {
+      let n = 0;
+      rows.forEach(tr => { for(const m of tr.textContent.matchAll(new RegExp('(?:^|[\\s＋。）g：])' + rx(f.short) + ' (\\d+)' + rx(f.unit), 'g'))) n += +m[1]; });
+      if(n !== Math.round(st.foods[f.id]))
+        fail(`⑤の「${f.short}」の合計が ${n}${f.unit}で、③の ${st.foods[f.id]}${f.unit}と合いません`);
+    });
+  }
 
   /* 16. ④のプルダウンが3つとも効くこと（v.183）。
          **`<select>` は `input` → `change` の順に2つイベントを投げる。**
