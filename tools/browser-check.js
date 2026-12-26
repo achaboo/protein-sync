@@ -48,6 +48,7 @@
      16 ④のプルダウン3つが効くこと（input+change で操作して状態が変わるか。v.183）
      17 ⑤でご飯のある食事におかずがあること。無いなら⑤がその食事を名指して警告していること（v.193）
      18 ②の時刻欄が、①で抜く食事のぶんだけ出ていないこと（v.224）
+     19 2食の日は型の大盛が1食で、それを食べる枠を自宅の食事と数えないこと（v.225）
 
    振っている状態（v.168で追加）
      ・品目の「使う／使わない」を無作為に外す（3割。5%は「すべて外す」に近い状態）
@@ -153,9 +154,10 @@ function makeCase(rnd, i){
 function applyCase(c){
   setWeekday(c.weekday);
   setAutoOverride(null, false);     // 自動計算を全部オンに戻す
+  setVal('meals', c.meals);         // 型の数量は食事回数で変わるので、先に入れる（v.225）
   applyDailyDefaults();             // ②をその曜日の型に戻す
   setVal('weight', c.weight); setVal('height', c.height); setVal('age', c.age);
-  setVal('baseFactor', c.factor);   setVal('meals', c.meals);
+  setVal('baseFactor', c.factor);
   setVal('savasShare', c.share);    setVal('fixSpoons', c.fix);
   setChk('twoDoses', c.two); setChk('restSavas', c.rest); setChk('schedDetail', c.detail);
   // ご飯の中身を入れ替える（v.192）。チェックを書き替えただけでは FOODS が変わらない
@@ -451,6 +453,13 @@ function checkOne(c, fail){
     if(shown === (c.meals === skipVal))
       fail(`②の${name}の時刻欄が${shown ? '出ています' : '出ていません'}（食事回数 ${c.meals}）`);
   });
+
+  /* 19. 2食の日は、型が置く大盛が1食で、店の食事に自宅の品目が並ばないこと（v.225）。 */
+  const oo = c.off && c.off.sk_mazenokke_oo || c.offAll ? 0 : (c.meals === '3' ? 2 : 1);
+  if(st.foods.sk_mazenokke_oo !== oo)
+    fail(`大盛が ${st.foods.sk_mazenokke_oo}食です（食事回数 ${c.meals} なら ${oo}食）`);
+  if(oo && c.meals === '2b' && homeMealsOf(st).indexOf('l') >= 0)
+    fail('朝食を抜く日に大盛を昼食で食べるのに、昼食を自宅の食事と数えています');
 
   /* 16. ④のプルダウンが3つとも効くこと（v.183）。
          **`<select>` は `input` → `change` の順に2つイベントを投げる。**

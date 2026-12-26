@@ -880,7 +880,7 @@ table.mini tr.today td{background:#eef4ff;font-weight:700}
    ============================================================ */
 // 画面下部に表示するバージョン。内容を変えたらここを更新する。
 // 公開ページはブラウザにキャッシュされるため、表示中の版を見分けるための目印。
-const APP_VERSION = '2026-09-01.224';
+const APP_VERSION = '2026-09-01.225';
 
 /* ============================================================
    プロテインの製品情報。**製品を変えるときはこのブロックだけ直す。**
@@ -989,7 +989,7 @@ const FOODS = [
      `GRAM` 628g＝550＋78。微量栄養素も並盛＋ご飯78gぶんで出した（推定）。 */
   {id:'sk_mazenokke_oo', shop:'すき家', name:'まぜのっけ朝食（大盛）', short:'まぜのっけ大盛',
    weekName:'すき家<br>まぜのっけ朝食（大盛）', note:'1食 約19.2g（大盛・卵1個ぶん）',
-   ruleNote:'1週間の型は並盛です<br>（大盛にした日は並盛を0にして、こちらに1を入れてください）<br>飽和脂肪酸・食物繊維・微量栄養素は推定値',
+   ruleNote:'1週間の型は大盛を2食です<br>（①で2食を選んだ日は1食）<br>飽和脂肪酸・食物繊維・微量栄養素は推定値',
    price:350, p:19.2, unit:'食', sat:2.9, salt:2.4, carbG:124.1, fiber:9.7, kcal:652, fat:9.0, slots:['b'], lock:true, slot:'b', slot2:'l', fixedMenu:true, carb:true, eggs:1},
   {id:'sk_gyudon',    shop:'すき家',  name:'牛丼（並）',           short:'牛丼',         weekName:'すき家<br>牛丼',   note:'1食 約21.7g',
    ruleNote:'1週間の型からは外しています<br>（食べる日は手で1を入れてください）', price:430, p:21.7, unit:'食', sat:9.4, salt:2.4, carbG:99.8, fiber:4.3, kcal:695, fat:23.4, slots:['d'], lock:true, slot:'d', fixedMenu:true, carb:true},
@@ -4460,9 +4460,13 @@ function clampLimits(){
 const unitsInSlot = (f, st, k) => {
   const q = Math.round(((st && st.foods && st.foods[f.id]) || 0));
   if(!(q > 0)) return 0;
-  if(f.slot2) return f.slot === k ? Math.min(1, q) : (f.slot2 === k ? Math.max(0, q - 1) : 0);
+  /* 抜く食事の枠のぶんは、⑤の配分（`mapSlots`）と同じ枠へ移して数える（v.225）。
+     移さないと、朝食を抜く日に大盛1食が昼食へ入っても「昼食は自宅」と数えてしまい、
+     店の食事に自宅の納豆やご飯を並べてしまう。 */
+  const mv = s => s !== st.skip ? s : (st.skip === 'b' ? 'l' : 'b');
+  if(f.slot2) return (mv(f.slot) === k ? Math.min(1, q) : 0) + (mv(f.slot2) === k ? Math.max(0, q - 1) : 0);
   const sl = slotsOf(f, st);
-  return sl.length === 1 && sl[0] === k ? q : 0;
+  return sl.length === 1 && mv(sl[0]) === k ? q : 0;
 };
 const occupiesSlot = (f, st, k) => unitsInSlot(f, st, k) > 0;
 /* **昼食を「必ず自宅」と決め打ちしない**（v.216）。
@@ -4544,7 +4548,7 @@ const pricePer10g = f => f.p > 0 ? Math.round(f.price / f.p * 10) : Infinity;
 const menuEggs = st => FOODS.reduce((a, f) =>
   a + (f.eggs || 0) * Math.round((st && st.foods && st.foods[f.id]) || 0), 0);
 const menuEggsOfDay = () => {
-  const plan = WEEKLY_PLAN[todayIdx()] || {};
+  const plan = dayPlan(todayIdx(), mealSkipNow());
   return Object.keys(plan).reduce((a, id) => {
     const f = foodById(id);
     return a + ((f && f.eggs) || 0) * plan[id];
@@ -4959,7 +4963,9 @@ function renderTips(st, ex, target, lack, food, sv, toFoodG, capBinds, floor, pl
 /* ============================================================
    入力中のライブ表示（総負荷量・食事合計・目標レンジ）
    ============================================================ */
+let mealsPrev = '3';      // 直前の食事回数（onMealsToggle が見る）
 function updateLive(){
+  mealsPrev = $('meals').value;
   autoFillAuto();                  // 合計gと金額に自動入力分を含めるため、先に確定させる
   clampLimits();
 
@@ -5279,6 +5285,20 @@ const WEEKLY_PLAN = {
   4: {sk_mazenokke_oo:2, saba:1},   // 木（サバ缶の日・v.219）
   5: {sk_mazenokke_oo:2},   // 金
   6: {sk_mazenokke_oo:2}    // 土
+};
+/* その日の型を、①の食事回数に合わせて読む（v.225・利用者の指定）。
+   **2食の日は、外食の朝食メニュー（`slot2` の品目）を1食に減らす。**
+   型の2食は「朝食と昼食に1食ずつ」のためのもので、片方の食事を抜く日に2食のままだと
+   残った1回の食事に大盛が2つ（約1.3kg）まとまっていた。
+   `WEEKLY_PLAN` を直接読まず、数量が要るところは必ずこれを通すこと。 */
+const mealSkipNow = () => ({'2l':'l', '2b':'b'})[$('meals').value] || '';
+const dayPlan = (idx, skip) => {
+  const plan = Object.assign({}, WEEKLY_PLAN[idx] || {});
+  if(skip) Object.keys(plan).forEach(id => {
+    const f = FOODS.find(x => x.id === id);
+    if(f && f.slot2) plan[id] = Math.min(1, plan[id]);
+  });
+  return plan;
 };
 /* ============================================================
    1単位あたりの実重量（g）。**すべて見積り**で、公表の内容量・
@@ -5935,7 +5955,7 @@ const weekBase = st => Object.assign({}, st,
    otherCarb:0, otherFiber:0, otherKcal:0, otherPrice:0});
 
 function weekDay(idx, st0){
-  const plan  = WEEKLY_PLAN[idx] || {};
+  const plan  = dayPlan(idx, st0.skip);
   const foods = {};
   FOODS.forEach(f => foods[f.id] = (f.autoDaily || 0) + (plan[f.id] || 0));
   // 卵はメニューに含まれる分を数えて1日の上限を超えないようにする
@@ -6041,7 +6061,7 @@ function renderWeekPlan(week){
       return isAuto(f) ? `（${t}）` : t;
     }).join('・') || '—';
   $('weekPlan').innerHTML =
-    `<thead><tr><th>曜日</th><th>朝食</th><th>夕食</th><th>追加</th></tr></thead><tbody>` +
+    `<thead><tr><th>曜日</th><th>${mealSkipNow() === 'b' ? '昼食' : '朝食'}</th><th>夕食</th><th>追加</th></tr></thead><tbody>` +
     week.map(d =>
       `<tr${d.idx === todayIdx() ? ' class="today"' : ''}><td class="time">${WEEK_LABEL[d.idx]}</td>` +
       `<td>${menuOf(d.st.foods, 'b')}</td><td>${menuOf(d.st.foods, 'd')}</td>` +
@@ -6167,7 +6187,7 @@ const dailyDefault = id => {
   const f = FOODS.find(x => 'f_' + x.id === id);
   if(!f) return 0;
   if(f.autoPerMeal) return (parseInt($('meals').value, 10) === 3 ? 3 : 2) * (f.perMealQty || 1);
-  const base = (f.autoDaily || 0) + ((WEEKLY_PLAN[todayIdx()] || {})[f.id] || 0);
+  const base = (f.autoDaily || 0) + (dayPlan(todayIdx(), mealSkipNow())[f.id] || 0);
   // 卵はメニューに含まれる分を差し引いて、1日の上限を超えないようにする
   if(f.id === 'egg' && f.max !== undefined) return Math.max(0, Math.min(base, f.max - menuEggsOfDay()));
   return base;
@@ -6203,7 +6223,7 @@ function save(){
 
 /* 保存だけを行い、URL には触らない。`syncHash` が `lk` を書き直すのにも使う。 */
 function writeStore(){
-  const d = {v:{}, c:{}, date:todayKey(), dv:DEFAULTS_VER, exd:exDate, rest:$('restSavas').checked, two:$('twoDoses').checked, sd:$('schedDetail').checked, mochi:$('riceMochi').checked, mc:mochiOv, perish:$('perishFirst').checked, ao:autoOverride, calc:calculated, cf:customData(), ov:foodOverride, off:foodOff, exp:foodExp, pv:200, lk:appliedLink};
+  const d = {v:{}, c:{}, date:todayKey(), dv:DEFAULTS_VER, exd:exDate, rest:$('restSavas').checked, two:$('twoDoses').checked, sd:$('schedDetail').checked, mochi:$('riceMochi').checked, mc:mochiOv, perish:$('perishFirst').checked, ao:autoOverride, calc:calculated, cf:customData(), ov:foodOverride, off:foodOff, exp:foodExp, pv:225, lk:appliedLink};
   ALL_IDS().forEach(id => d.v[id] = $(id).value);
   EXERCISES.forEach(e => d.c[e.id] = $('c_' + e.id).checked);
   const body = bodyOf(d);
@@ -6299,6 +6319,15 @@ function load(){
       // 保存後に追加した食品は保存データに無い。0 のままにせずその日の型を入れる
       if(daily.includes(id) && $(id)) $(id).value = dailyDefault(id);
     });
+    /* 型の数量は食事回数で変わる（v.225）。上で型を入れた時点では `meals` をまだ
+       復元していない（つねに3食）ので、復元したあとに入れ直す。 */
+    if(!sameDay) applyDailyDefaults();
+    // v.224 以前に2食で保存した当日ぶんは、型のまま（大盛2食）なら一度だけ1食に直す
+    else if(!(d.pv >= 225) && mealSkipNow())
+      FOODS.filter(f => f.slot2).forEach(f => {
+        const raw = (WEEKLY_PLAN[todayIdx()] || {})[f.id] || 0;
+        if(raw > 0 && num('f_' + f.id) === raw) $('f_' + f.id).value = dailyDefault('f_' + f.id);
+      });
     // 既定値を変えた版では、チェックの状態も新しい初期値（全部オフ）に合わせる
     if(!staleEx) EXERCISES.forEach(e => { if($('c_' + e.id)) $('c_' + e.id).checked = !!d.c[e.id]; });
     if(d.exd !== undefined) exDate = d.exd;      // ②の運動を最後に確定した日
@@ -6844,13 +6873,24 @@ FOODS.filter(isAutoStatic).forEach(f => {
   if(btn) btn.addEventListener('click', () => { setAutoOverride(f.id, false); onInputChanged(); });
 });
 
-// 食事回数を変えたら、毎回0.5合のご飯もその数に合わせる
-$('meals').addEventListener('change', () => {
-  FOODS.filter(f => f.autoPerMeal).forEach(f => {
-    $('f_' + f.id).value = dailyDefault('f_' + f.id);
+/* 食事回数を変えたら、型が置いた数量もその回数に合わせる（2食なら大盛は1食。v.225）。
+   **手で変えた数量は残す** — 変える前の型の数量のままの品目だけを入れ替える。
+   select は input → change の2つを投げ、document の `onInputChanged` は先の input で走るので、
+   両方で受けて、値が本当に変わったときだけ動かす（`mealsPrev` は `updateLive` が進める）。 */
+function onMealsToggle(){
+  const now = $('meals').value;
+  if(now === mealsPrev) return;
+  const fs = FOODS.filter(f => f.autoPerMeal || f.slot2);
+  $('meals').value = mealsPrev;
+  const old = fs.map(f => dailyDefault('f_' + f.id));
+  $('meals').value = now;
+  fs.forEach((f, i) => {
+    const el = $('f_' + f.id);
+    if(el && num('f_' + f.id) === old[i]) el.value = dailyDefault('f_' + f.id);
   });
-  onInputChanged();
-});
+  mealsPrev = now;
+}
+['input', 'change'].forEach(ev => $('meals').addEventListener(ev, onMealsToggle));
 /* 有酸素の距離か筋トレの欄を手で触ったときも「今日の分を入力した」とみなす。
    ②には食事の時刻も入っているので、そちらを触っただけでは入力済みにしない。 */
 ['input', 'change'].forEach(ev => {
